@@ -1,0 +1,865 @@
+<!DOCTYPE html>
+<html lang="ko">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no, viewport-fit=cover" />
+  <title>AI 안경 렌즈 검출기</title>
+  <style>
+   * {
+  box-sizing: border-box;
+  -webkit-tap-highlight-color: transparent;
+}
+
+body {
+  margin: 0;
+  background: #000;
+  color: #fff;
+  font-family: -apple-system, BlinkMacSystemFont, sans-serif;
+  overflow: hidden;
+  width: 100vw;
+  height: 100dvh;
+}
+
+#container {
+  position: relative;
+  width: 100%;
+  height: 100dvh;
+}
+
+video, canvas {
+  position: absolute;
+  top: 0;
+  left: 0;
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+}
+
+/* 제일 상단 실시간 날짜·시간 */
+#clockOverlay {
+  position: absolute;
+  top: max(12px, env(safe-area-inset-top));
+  left: 50%;
+  transform: translateX(-50%);
+  background: rgba(15, 15, 18, 0.78);
+  backdrop-filter: blur(6px);
+  -webkit-backdrop-filter: blur(6px);
+  color: #f4f4f5;
+  font-variant-numeric: tabular-nums;
+  font-size: 14px;
+  font-weight: 700;
+  padding: 6px 14px;
+  border-radius: 999px;
+  border: 1px solid rgba(255, 255, 255, 0.16);
+  z-index: 12;
+  white-space: nowrap;
+  pointer-events: none;
+}
+
+/* 오른쪽 원형 REC 녹화 버튼 */
+#recBtn {
+  position: absolute;
+  right: 16px;
+  top: 38%;
+  transform: translateY(-50%);
+  width: 68px;
+  height: 68px;
+  min-height: 68px;
+  border-radius: 50%;
+  background: rgba(24, 24, 28, 0.85);
+  border: 3px solid rgba(255, 255, 255, 0.85);
+  color: #fff;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 2px;
+  padding: 0;
+  z-index: 12;
+  box-shadow: 0 4px 14px rgba(0, 0, 0, 0.5);
+  transition: background-color 0.2s ease, border-color 0.2s ease, transform 0.1s ease;
+}
+
+#recBtn:active {
+  transform: translateY(-50%) scale(0.94);
+}
+
+#recBtn svg {
+  color: #ff3b30;
+}
+
+#recLabel {
+  font-size: 11px;
+  font-weight: 800;
+  letter-spacing: 0.5px;
+}
+
+#recBtn.recording {
+  background: #ff3b30;
+  border-color: #fff;
+  animation: pulseRec 1.2s infinite;
+}
+
+#recBtn.recording svg {
+  color: #fff;
+}
+
+@keyframes pulseRec {
+  0% { box-shadow: 0 0 0 0 rgba(255, 59, 48, 0.7); }
+  70% { box-shadow: 0 0 0 12px rgba(255, 59, 48, 0); }
+  100% { box-shadow: 0 0 0 0 rgba(255, 59, 48, 0); }
+}
+
+#ui {
+  position: absolute;
+  bottom: max(12px, env(safe-area-inset-bottom));
+  left: 50%;
+  transform: translateX(-50%);
+  background: rgba(15, 15, 18, 0.88);
+  backdrop-filter: blur(10px);
+  -webkit-backdrop-filter: blur(10px);
+  padding: 6px 16px 14px;
+  border-radius: 20px;
+  width: 94%;
+  max-width: 460px;
+  text-align: center;
+  z-index: 10;
+  border: 1px solid rgba(255, 255, 255, 0.14);
+}
+
+/* 컨트롤 메뉴 바로 위 녹화 경과 시간 배지 */
+#recTimerBadge {
+  position: absolute;
+  bottom: calc(100% + 10px);
+  left: 50%;
+  transform: translateX(-50%);
+  background: rgba(255, 59, 48, 0.92);
+  color: #fff;
+  font-variant-numeric: tabular-nums;
+  font-size: 14px;
+  font-weight: 800;
+  padding: 5px 14px;
+  border-radius: 999px;
+  box-shadow: 0 3px 10px rgba(0, 0, 0, 0.45);
+  display: none;
+  white-space: nowrap;
+  pointer-events: none;
+}
+
+#recTimerBadge.active {
+  display: inline-block;
+}
+
+#drawerHandle {
+  width: 100%;
+  padding: 8px 0 10px;
+  cursor: ns-resize;
+  touch-action: none;
+  display: flex;
+  justify-content: center;
+  align-items: center;
+}
+
+.handle-bar {
+  width: 44px;
+  height: 5px;
+  border-radius: 999px;
+  background: rgba(255, 255, 255, 0.45);
+}
+
+.btn-group {
+  display: flex;
+  gap: 10px;
+}
+
+.btn-group button {
+  color: #fff;
+  border: none;
+  padding: 15px 12px;
+  min-height: 52px;
+  border-radius: 12px;
+  font-size: 16px;
+  font-weight: 700;
+  flex: 1;
+  cursor: pointer;
+  transition: background-color 0.2s ease, transform 0.1s ease;
+}
+
+.btn-group button:active {
+  transform: scale(0.98);
+}
+
+#toggleBtn { background: #34c759; }
+#toggleBtn.running { background: #ff3b30; }
+#flashModeBtn { background: #ff9500; }
+#flashModeBtn.ramp { background: #af52de; }
+
+#collapsibleArea {
+  overflow: hidden;
+  max-height: 260px;
+  opacity: 1;
+  margin-top: 12px;
+  transition: max-height 0.28s ease, opacity 0.22s ease, margin-top 0.28s ease;
+}
+
+#ui.collapsed #collapsibleArea {
+  max-height: 0;
+  opacity: 0;
+  margin-top: 0;
+  pointer-events: none;
+}
+
+.row {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  font-size: 14px;
+  margin-top: 10px;
+  gap: 10px;
+}
+
+.row span {
+  text-align: left;
+  white-space: nowrap;
+}
+
+input[type="range"] {
+  width: 46%;
+  height: 28px;
+  accent-color: #34c759;
+}
+
+#status {
+  font-size: 13px;
+  line-height: 1.4;
+  color: #ffd60a;
+  margin-top: 12px;
+  padding-top: 10px;
+  border-top: 1px solid rgba(255, 255, 255, 0.12);
+}
+ /* 여기에 CodePen CSS 코드 전체 붙여넣기 */
+  </style>
+</head>
+<body>
+  <div id="container">
+  <video id="video" playsinline autoplay muted></video>
+  <canvas id="overlay"></canvas>
+
+  <!-- 제일 상단 실시간 날짜·시간 표시 -->
+  <div id="clockOverlay">2026-00-00 00:00:00</div>
+
+  <!-- 오른쪽 원형 녹화 저장 버튼 -->
+  <button id="recBtn" type="button" title="녹화 시작 및 저장">
+    <svg viewBox="0 0 24 24" width="24" height="24" fill="currentColor" aria-hidden="true">
+      <path d="M17 10.5V7c0-.55-.45-1-1-1H4c-.55 0-1 .45-1 1v10c0 .55.45 1 1 1h12c.55 0 1-.45 1-1v-3.5l4 4v-11l-4 4z"/>
+    </svg>
+    <span id="recLabel">REC</span>
+  </button>
+
+  <div id="ui">
+    <!-- 컨트롤 메뉴 바로 위 녹화 경과 시간 배지 -->
+    <div id="recTimerBadge">● REC 00:00</div>
+
+    <div id="drawerHandle" title="위아래로 드래그 또는 탭하여 메뉴 접기/펼치기">
+      <div class="handle-bar"></div>
+    </div>
+    <div class="btn-group">
+      <button id="toggleBtn" type="button">카메라 시작</button>
+      <button id="flashModeBtn" class="ramp" type="button">플래시: 점진 밝기</button>
+    </div>
+    <div id="collapsibleArea">
+      <div class="row">
+        <span>카메라 노출(어둡게): <b id="expVal">-2.6 EV</b></span>
+        <input type="range" id="expSlider" min="-3" max="0" step="0.2" value="-2.6" />
+      </div>
+      <div class="row">
+        <span>녹색원 표시 기준: <b id="confVal">72%</b></span>
+        <input type="range" id="minConf" min="45" max="95" value="72" />
+      </div>
+      <div class="row">
+        <span id="intLabel">점진 밝기 순환 속도: <b id="intVal">350ms</b></span>
+        <input type="range" id="interval" min="200" max="800" step="50" value="350" />
+      </div>
+      <div id="status">대기 중... 카메라 시작 후 노란 박스 안에 안경을 비추세요.</div>
+    </div>
+  </div>
+</div><!-- 여기에 CodePen HTML 코드의 <div id="container">...</div> 전체 붙여넣기 -->
+
+  <script>
+   const video = document.getElementById('video');
+const canvas = document.getElementById('overlay');
+const ctx = canvas.getContext('2d');
+const offCanvas = document.createElement('canvas');
+const offCtx = offCanvas.getContext('2d', { willReadFrequently: true });
+const recCanvas = document.createElement('canvas');
+const recCtx = recCanvas.getContext('2d');
+
+const clockOverlay = document.getElementById('clockOverlay');
+const recTimerBadge = document.getElementById('recTimerBadge');
+const uiPanel = document.getElementById('ui');
+const drawerHandle = document.getElementById('drawerHandle');
+const toggleBtn = document.getElementById('toggleBtn');
+const flashModeBtn = document.getElementById('flashModeBtn');
+const recBtn = document.getElementById('recBtn');
+const recLabel = document.getElementById('recLabel');
+const statusEl = document.getElementById('status');
+const expSlider = document.getElementById('expSlider');
+const minConfInput = document.getElementById('minConf');
+const intervalInput = document.getElementById('interval');
+const intLabel = document.getElementById('intLabel');
+
+let isRunning = false;
+let isBusyApplying = false;
+let isRecording = false;
+let mediaRecorder = null;
+let recordedChunks = new Array();
+let recStartTime = 0;
+let recElapsedText = '00:00';
+let flashMode = 'ramp';
+let stream = null;
+let track = null;
+let torchOn = false;
+let torchChangeTime = 0;
+let strobeTimer = null;
+let animFrameId = null;
+let offBaseline = null;
+let lastTargets = new Array();
+let lastDetectTime = 0;
+let lastProcessTime = 0;
+let rampStep = 0;
+let touchStartY = 0;
+
+function pad2(n) {
+  return String(n).padStart(2, '0');
+}
+
+function getFormattedNow() {
+  const d = new Date();
+  return d.getFullYear() + '-' + pad2(d.getMonth() + 1) + '-' + pad2(d.getDate()) +
+    ' ' + pad2(d.getHours()) + ':' + pad2(d.getMinutes()) + ':' + pad2(d.getSeconds());
+}
+
+function updateClocks() {
+  clockOverlay.textContent = getFormattedNow();
+  if (isRecording) {
+    const totalSec = Math.floor((performance.now() - recStartTime) / 1000);
+    recElapsedText = pad2(Math.floor(totalSec / 60)) + ':' + pad2(totalSec % 60);
+    recTimerBadge.textContent = '● REC ' + recElapsedText;
+  }
+}
+
+updateClocks();
+setInterval(updateClocks, 250);
+
+drawerHandle.addEventListener('touchstart', (e) => {
+  touchStartY = e.touches.item(0).clientY;
+}, { passive: true });
+
+drawerHandle.addEventListener('touchend', (e) => {
+  const deltaY = e.changedTouches.item(0).clientY - touchStartY;
+  if (deltaY > 20) uiPanel.classList.add('collapsed');
+  else if (deltaY < -20) uiPanel.classList.remove('collapsed');
+  else uiPanel.classList.toggle('collapsed');
+});
+
+drawerHandle.addEventListener('click', () => {
+  uiPanel.classList.toggle('collapsed');
+});
+
+expSlider.oninput = async () => {
+  document.getElementById('expVal').textContent = expSlider.value + ' EV';
+  await applyLowExposure();
+};
+
+minConfInput.oninput = () => {
+  document.getElementById('confVal').textContent = minConfInput.value + '%';
+};
+
+intervalInput.oninput = () => {
+  const val = intervalInput.value + 'ms';
+  intLabel.innerHTML = flashMode === 'flicker'
+    ? '플래시 점멸 간격: <b id="intVal">' + val + '</b>'
+    : '점진 밝기 순환 속도: <b id="intVal">' + val + '</b>';
+  if (isRunning) startFlashController();
+};
+
+flashModeBtn.onclick = () => {
+  if (flashMode === 'flicker') {
+    flashMode = 'ramp';
+    flashModeBtn.textContent = '플래시: 점진 밝기';
+    flashModeBtn.classList.add('ramp');
+    intLabel.innerHTML = '점진 밝기 순환 속도: <b id="intVal">' + intervalInput.value + 'ms</b>';
+  } else {
+    flashMode = 'flicker';
+    flashModeBtn.textContent = '플래시: 플리커';
+    flashModeBtn.classList.remove('ramp');
+    intLabel.innerHTML = '플래시 점멸 간격: <b id="intVal">' + intervalInput.value + 'ms</b>';
+  }
+  if (isRunning) startFlashController();
+};
+recBtn.onclick = () => {
+  if (!isRunning) {
+    statusEl.textContent = '먼저 [카메라 시작] 버튼을 눌러주세요.';
+    return;
+  }
+  if (isRecording) stopRecording();
+  else startRecording();
+};
+
+function fallbackDownload(blob, fileName) {
+  const url = URL.createObjectURL(blob);
+  const a = document.createElement('a');
+  a.href = url;
+  a.download = fileName;
+  document.body.appendChild(a);
+  a.click();
+  document.body.removeChild(a);
+  setTimeout(() => URL.revokeObjectURL(url), 3000);
+}
+
+function startRecording() {
+  if (typeof MediaRecorder === 'undefined') {
+    statusEl.textContent = '현재 브라우저에서 영상 녹화를 지원하지 않습니다.';
+    return;
+  }
+  try {
+    recCanvas.width = video.videoWidth || 1280;
+    recCanvas.height = video.videoHeight || 720;
+    const canvasStream = recCanvas.captureStream(25);
+    recordedChunks = new Array();
+
+    let mimeType = '';
+    if (MediaRecorder.isTypeSupported('video/mp4')) mimeType = 'video/mp4';
+    else if (MediaRecorder.isTypeSupported('video/webm;codecs=vp9')) mimeType = 'video/webm;codecs=vp9';
+    else if (MediaRecorder.isTypeSupported('video/webm')) mimeType = 'video/webm';
+
+    mediaRecorder = mimeType
+      ? new MediaRecorder(canvasStream, { mimeType: mimeType })
+      : new MediaRecorder(canvasStream);
+
+    mediaRecorder.ondataavailable = (e) => {
+      if (e.data && e.data.size > 0) recordedChunks.push(e.data);
+    };
+
+    mediaRecorder.onstop = async () => {
+      const blobType = mimeType || 'video/mp4';
+      const ext = blobType.includes('webm') ? 'webm' : 'mp4';
+      const nowStr = new Date().toISOString().replace(/[:.]/g, '-').slice(0, 19);
+      const fileName = 'glasses-detect-' + nowStr + '.' + ext;
+      const blob = new Blob(recordedChunks, { type: blobType });
+      const file = new File(new Array(blob), fileName, { type: blobType });
+
+      if (navigator.canShare && navigator.canShare({ files: new Array(file) })) {
+        try {
+          await navigator.share({
+            files: new Array(file),
+            title: 'AI 안경 검출 녹화 영상'
+          });
+          statusEl.textContent = '공유 창에서 [비디오 저장]을 누르면 사진첩에 저장됩니다.';
+          return;
+        } catch (err) {
+          if (err.name === 'AbortError') {
+            statusEl.textContent = '공유가 취소되었습니다.';
+            return;
+          }
+        }
+      }
+
+      fallbackDownload(blob, fileName);
+      statusEl.textContent = '녹화 영상이 다운로드 폴더에 저장되었습니다.';
+    };
+
+    mediaRecorder.start(200);
+    isRecording = true;
+    recStartTime = performance.now();
+    recElapsedText = '00:00';
+    recTimerBadge.textContent = '● REC 00:00';
+    recTimerBadge.classList.add('active');
+    recBtn.classList.add('recording');
+    recLabel.textContent = 'STOP';
+    statusEl.textContent = '녹화 중... 다시 누르면 저장 창이 열립니다.';
+  } catch (err) {
+    statusEl.textContent = '녹화 시작 오류: ' + err.message;
+  }
+}
+
+function stopRecording() {
+  if (!isRecording) return;
+  isRecording = false;
+  recTimerBadge.classList.remove('active');
+  recBtn.classList.remove('recording');
+  recLabel.textContent = 'REC';
+  if (mediaRecorder && mediaRecorder.state !== 'inactive') {
+    mediaRecorder.stop();
+  }
+}
+
+toggleBtn.onclick = async () => {
+  if (isRunning) stopCamera();
+  else await startCamera();
+};
+
+async function startCamera() {
+  try {
+    stream = await navigator.mediaDevices.getUserMedia({
+      video: { facingMode: { ideal: 'environment' }, width: { ideal: 1280 }, height: { ideal: 720 } },
+      audio: false
+    });
+    video.srcObject = stream;
+    track = stream.getVideoTracks().at(0);
+    isRunning = true;
+    toggleBtn.textContent = '카메라 멈춤';
+    toggleBtn.classList.add('running');
+    await applyLowExposure();
+    startFlashController();
+    statusEl.textContent = '실시간 검출 중... 의심 반사점에 녹색원이 표시됩니다.';
+    animFrameId = requestAnimationFrame(processFrame);
+  } catch (err) {
+    statusEl.textContent = '카메라 접근 실패: HTTPS 및 권한을 확인하세요.';
+  }
+}
+
+function stopCamera() {
+  if (isRecording) stopRecording();
+  isRunning = false;
+  if (strobeTimer) { clearTimeout(strobeTimer); strobeTimer = null; }
+  if (animFrameId) { cancelAnimationFrame(animFrameId); animFrameId = null; }
+  if (track) {
+    try { track.applyConstraints({ advanced: new Array({ torch: false }) }); } catch (e) {}
+    track.stop();
+    track = null;
+  }
+  if (stream) {
+    stream.getTracks().forEach(t => t.stop());
+    stream = null;
+  }
+  video.srcObject = null;
+  torchOn = false;
+  offBaseline = null;
+  lastTargets = new Array();
+  ctx.clearRect(0, 0, canvas.width, canvas.height);
+  toggleBtn.textContent = '카메라 시작';
+  toggleBtn.classList.remove('running');
+  statusEl.textContent = '카메라가 정지되었습니다.';
+}
+
+async function applyLowExposure(overrideEv = null) {
+  if (!track || !track.getCapabilities || isBusyApplying) return;
+  isBusyApplying = true;
+  try {
+    const caps = track.getCapabilities();
+    const baseEv = overrideEv !== null ? overrideEv : Number(expSlider.value);
+    const advanced = new Array();
+    if (caps.exposureCompensation) {
+      const targetEv = Math.max(caps.exposureCompensation.min, Math.min(caps.exposureCompensation.max, baseEv));
+      advanced.push({ exposureCompensation: targetEv });
+    }
+    if (caps.exposureMode && caps.exposureMode.includes('manual') && caps.exposureTime) {
+      const ratio = Math.max(0, Math.min(1, (baseEv + 3) / 3));
+      const minTime = caps.exposureTime.min;
+      const maxTime = Math.min(caps.exposureTime.max, 250);
+      advanced.push({
+        exposureMode: 'manual',
+        exposureTime: minTime + (maxTime - minTime) * Math.max(0.015, ratio * 0.35)
+      });
+    }
+    if (advanced.length > 0) await track.applyConstraints({ advanced });
+  } catch (e) {}
+  isBusyApplying = false;
+}
+
+async function setTorchState(on) {
+  if (!track || isBusyApplying) return;
+  isBusyApplying = true;
+  torchOn = on;
+  torchChangeTime = performance.now();
+  try {
+    await track.applyConstraints({ advanced: new Array({ torch: on }) });
+  } catch (e) {}
+  isBusyApplying = false;
+}
+
+function startFlashController() {
+  if (strobeTimer) clearTimeout(strobeTimer);
+  rampStep = 0;
+  const waveLevels = new Array(0.0, 0.2, 0.45, 0.75, 1.0, 0.75, 0.45, 0.2);
+
+  const tick = async () => {
+    if (!isRunning || !track) return;
+    const stepMs = Number(intervalInput.value);
+
+    if (flashMode === 'flicker') {
+      await setTorchState(!torchOn);
+    } else {
+      if (!torchOn) await setTorchState(true);
+      const level = waveLevels.at(rampStep);
+      const baseEv = Number(expSlider.value);
+
+      if (level === 0) {
+        torchChangeTime = performance.now();
+        await applyLowExposure(baseEv);
+      } else {
+        const dynamicEv = Math.min(0, baseEv + (level * 1.4));
+        await applyLowExposure(dynamicEv);
+      }
+      rampStep = (rampStep + 1) % waveLevels.length;
+    }
+
+    if (isRunning) {
+      strobeTimer = setTimeout(tick, Math.max(120, Math.round(stepMs * 0.6)));
+    }
+  };
+
+  strobeTimer = setTimeout(tick, 80);
+}
+function getGuideRect(w, h) {
+  const uiRect = uiPanel.getBoundingClientRect();
+  const screenH = window.innerHeight || h;
+  const visibleBottomRatio = Math.max(0.35, Math.min(1, uiRect.top / screenH));
+  const visibleCenterY = (h * visibleBottomRatio) / 2;
+
+  const boxW = Math.round(w * 0.72);
+  const boxH = Math.round(h * 0.34);
+  const bx = Math.round((w - boxW) / 2);
+  const by = Math.max(16, Math.round(visibleCenterY - boxH / 2));
+  return { bx, by, boxW, boxH };
+}
+
+function drawOverlay(w, h, guide, targets) {
+  ctx.clearRect(0, 0, w, h);
+  ctx.strokeStyle = 'rgba(255, 214, 10, 0.8)';
+  ctx.lineWidth = 3;
+  ctx.setLineDash(new Array(12, 8));
+  ctx.strokeRect(guide.bx, guide.by, guide.boxW, guide.boxH);
+  ctx.setLineDash(new Array());
+
+  for (const t of targets) {
+    ctx.strokeStyle = '#34c759';
+    ctx.lineWidth = 4;
+    ctx.beginPath();
+    ctx.arc(t.x, t.y, 20, 0, Math.PI * 2);
+    ctx.stroke();
+    ctx.beginPath();
+    ctx.moveTo(t.x - 28, t.y); ctx.lineTo(t.x + 28, t.y);
+    ctx.moveTo(t.x, t.y - 28); ctx.lineTo(t.x, t.y + 28);
+    ctx.stroke();
+
+    const label = t.conf + '%';
+    ctx.font = 'bold 15px -apple-system, sans-serif';
+    const tw = ctx.measureText(label).width;
+    const lx = Math.min(Math.max(t.x - tw / 2 - 6, 8), w - tw - 20);
+    const ly = t.y > 55 ? t.y - 28 : t.y + 36;
+    ctx.fillStyle = 'rgba(52, 199, 89, 0.9)';
+    ctx.fillRect(lx, ly - 17, tw + 12, 22);
+    ctx.fillStyle = '#000000';
+    ctx.fillText(label, lx + 6, ly - 1);
+  }
+}
+
+function drawRecordedMenuUI(vw, vh) {
+  const isCollapsed = uiPanel.classList.contains('collapsed');
+  const padX = Math.round(vw * 0.04);
+  const panelW = vw - padX * 2;
+  const btnH = Math.round(vh * 0.068);
+  const gap = Math.round(vw * 0.025);
+  const panelH = isCollapsed ? btnH + Math.round(vh * 0.045) : Math.round(vh * 0.27);
+  const panelX = padX;
+  const panelY = vh - panelH - Math.round(vh * 0.02);
+
+  recCtx.save();
+
+  const clockText = getFormattedNow();
+  const clockFont = Math.max(14, Math.round(vw * 0.03));
+  recCtx.font = 'bold ' + clockFont + 'px -apple-system, sans-serif';
+  const clockW = recCtx.measureText(clockText).width + 32;
+  const clockH = Math.round(clockFont * 1.9);
+  const clockX = (vw - clockW) / 2;
+  const clockY = Math.round(vh * 0.022);
+
+  recCtx.fillStyle = 'rgba(15, 15, 18, 0.78)';
+  recCtx.beginPath();
+  recCtx.roundRect(clockX, clockY, clockW, clockH, 999);
+  recCtx.fill();
+  recCtx.strokeStyle = 'rgba(255, 255, 255, 0.18)';
+  recCtx.lineWidth = 1.5;
+  recCtx.stroke();
+  recCtx.fillStyle = '#f4f4f5';
+  recCtx.textAlign = 'center';
+  recCtx.textBaseline = 'middle';
+  recCtx.fillText(clockText, vw / 2, clockY + clockH / 2);
+
+  const timerText = '● REC ' + recElapsedText;
+  const timerFont = Math.max(14, Math.round(vw * 0.03));
+  recCtx.font = '800 ' + timerFont + 'px -apple-system, sans-serif';
+  const timerW = recCtx.measureText(timerText).width + 30;
+  const timerH = Math.round(timerFont * 1.85);
+  const timerX = (vw - timerW) / 2;
+  const timerY = panelY - timerH - 12;
+
+  recCtx.fillStyle = 'rgba(255, 59, 48, 0.92)';
+  recCtx.beginPath();
+  recCtx.roundRect(timerX, timerY, timerW, timerH, 999);
+  recCtx.fill();
+  recCtx.fillStyle = '#ffffff';
+  recCtx.fillText(timerText, vw / 2, timerY + timerH / 2);
+
+  recCtx.fillStyle = 'rgba(15, 15, 18, 0.88)';
+  recCtx.beginPath();
+  recCtx.roundRect(panelX, panelY, panelW, panelH, 20);
+  recCtx.fill();
+  recCtx.strokeStyle = 'rgba(255, 255, 255, 0.16)';
+  recCtx.lineWidth = 2;
+  recCtx.stroke();
+
+  recCtx.fillStyle = 'rgba(255, 255, 255, 0.45)';
+  recCtx.beginPath();
+  recCtx.roundRect(vw / 2 - 26, panelY + 8, 52, 5, 3);
+  recCtx.fill();
+
+  const btnY = panelY + 22;
+  const singleBtnW = (panelW - gap * 3) / 2;
+  const fontSize = Math.max(14, Math.round(vw * 0.032));
+
+  recCtx.fillStyle = '#ff3b30';
+  recCtx.beginPath();
+  recCtx.roundRect(panelX + gap, btnY, singleBtnW, btnH, 12);
+  recCtx.fill();
+  recCtx.fillStyle = '#ffffff';
+  recCtx.font = 'bold ' + fontSize + 'px -apple-system, sans-serif';
+  recCtx.fillText(toggleBtn.textContent, panelX + gap + singleBtnW / 2, btnY + btnH / 2);
+
+  recCtx.fillStyle = flashMode === 'ramp' ? '#af52de' : '#ff9500';
+  recCtx.beginPath();
+  recCtx.roundRect(panelX + gap * 2 + singleBtnW, btnY, singleBtnW, btnH, 12);
+  recCtx.fill();
+  recCtx.fillStyle = '#ffffff';
+  recCtx.fillText(flashModeBtn.textContent, panelX + gap * 2 + singleBtnW * 1.5, btnY + btnH / 2);
+
+  if (!isCollapsed) {
+    const infoFont = Math.max(12, Math.round(vw * 0.025));
+    recCtx.font = infoFont + 'px -apple-system, sans-serif';
+    recCtx.textAlign = 'left';
+    recCtx.fillStyle = '#e4e4e7';
+    const rowStartY = btnY + btnH + Math.round(vh * 0.03);
+    const rowGap = Math.round(vh * 0.036);
+
+    recCtx.fillText('카메라 노출: ' + expSlider.value + ' EV', panelX + gap + 4, rowStartY);
+    recCtx.fillText('녹색원 표시 기준: ' + minConfInput.value + '%', panelX + gap + 4, rowStartY + rowGap);
+    recCtx.fillText('순환 속도: ' + intervalInput.value + 'ms', panelX + gap + 4, rowStartY + rowGap * 2);
+
+    recCtx.fillStyle = '#ffd60a';
+    recCtx.textAlign = 'center';
+    recCtx.fillText(statusEl.textContent, vw / 2, panelY + panelH - Math.round(vh * 0.022));
+  }
+
+  recCtx.restore();
+}
+
+function processFrame(now) {
+  if (!isRunning) return;
+  animFrameId = requestAnimationFrame(processFrame);
+
+  if (now - lastProcessTime < 40) return;
+  lastProcessTime = now;
+
+  if (video.readyState !== video.HAVE_ENOUGH_DATA) return;
+
+  const vw = video.videoWidth;
+  const vh = video.videoHeight;
+  if (canvas.width !== vw || canvas.height !== vh) {
+    canvas.width = vw;
+    canvas.height = vh;
+  }
+
+  const scale = 0.5;
+  const sw = Math.floor(vw * scale);
+  const sh = Math.floor(vh * scale);
+  if (offCanvas.width !== sw || offCanvas.height !== sh) {
+    offCanvas.width = sw;
+    offCanvas.height = sh;
+    offBaseline = null;
+  }
+
+  offCtx.drawImage(video, 0, 0, sw, sh);
+  const data = offCtx.getImageData(0, 0, sw, sh).data;
+  const currGray = new Uint8Array(sw * sh);
+  for (let i = 0, j = 0; i < data.length; i += 4, j++) {
+    currGray.set(Uint8Array.of((data.at(i) + data.at(i + 1) + data.at(i + 2)) / 3), j);
+  }
+
+  const fullGuide = getGuideRect(vw, vh);
+  const elapsed = now - torchChangeTime;
+
+  if ((!torchOn && elapsed > 80) || (flashMode === 'ramp' && rampStep === 1 && elapsed > 60)) {
+    offBaseline = currGray;
+  }
+
+  if (torchOn && elapsed > 70 && offBaseline && offBaseline.length === currGray.length) {
+    const candidates = new Array();
+    const minThreshold = Number(minConfInput.value);
+    const startX = Math.max(6, Math.floor(fullGuide.bx * scale));
+    const endX = Math.min(sw - 6, Math.floor((fullGuide.bx + fullGuide.boxW) * scale));
+    const startY = Math.max(6, Math.floor(fullGuide.by * scale));
+    const endY = Math.min(sh - 6, Math.floor((fullGuide.by + fullGuide.boxH) * scale));
+
+    for (let y = startY; y < endY; y += 1) {
+      for (let x = startX; x < endX; x += 1) {
+        const idx = y * sw + x;
+        const center = currGray.at(idx);
+        const diff = center - offBaseline.at(idx);
+        if (center > 175 && diff > 40) {
+          const n1 = currGray.at((y - 2) * sw + x);
+          const n2 = currGray.at((y + 2) * sw + x);
+          const n3 = currGray.at(y * sw + (x - 2));
+          const n4 = currGray.at(y * sw + (x + 2));
+          const maxNear = Math.max(n1, n2, n3, n4);
+          const avgNear = (n1 + n2 + n3 + n4) / 4;
+          const peakDrop = center - avgNear;
+          if (peakDrop < 45 || maxNear > center - 20) continue;
+
+          const farAvg = (
+            currGray.at((y - 4) * sw + x) + currGray.at((y + 4) * sw + x) +
+            currGray.at(y * sw + (x - 4)) + currGray.at(y * sw + (x + 4))
+          ) / 4;
+          if (farAvg > 155) continue;
+
+          const peakScore = Math.min(peakDrop / 115, 1) * 45;
+          const diffScore = Math.min(diff / 105, 1) * 35;
+          const brightScore = (center / 255) * 20;
+          const confidence = Math.min(99, Math.round(peakScore + diffScore + brightScore));
+          if (confidence >= minThreshold) {
+            candidates.push({ x: Math.round(x / scale), y: Math.round(y / scale), conf: confidence });
+          }
+        }
+      }
+    }
+
+    if (candidates.length > 0) {
+      candidates.sort((a, b) => b.conf - a.conf);
+      const filtered = new Array();
+      for (const c of candidates) {
+        if (!filtered.some(f => Math.hypot(f.x - c.x, f.y - c.y) < 35)) filtered.push(c);
+        if (filtered.length >= 3) break;
+      }
+      lastTargets = filtered;
+      lastDetectTime = now;
+    }
+  }
+
+  const activeTargets = (lastTargets.length > 0 && now - lastDetectTime < 350) ? lastTargets : new Array();
+  drawOverlay(vw, vh, fullGuide, activeTargets);
+
+  if (isRecording) {
+    if (recCanvas.width !== vw || recCanvas.height !== vh) {
+      recCanvas.width = vw;
+      recCanvas.height = vh;
+    }
+    recCtx.drawImage(video, 0, 0, vw, vh);
+    recCtx.drawImage(canvas, 0, 0, vw, vh);
+    drawRecordedMenuUI(vw, vh);
+  }
+}
+ // 여기에 CodePen JS 코드 (1번, 2번, 3번 블록 순서대로) 전체 붙여넣기
+  </script>
+</body>
+</html>
