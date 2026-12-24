@@ -3,12 +3,13 @@
 <head>
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no, viewport-fit=cover" />
-  <title>AI 불법 초소형 카메라 검출기 v.1.1.0</title>
+  <title>AI 불법 초소형 카메라 검출기 v.1.1.1</title>
   <style>
     * { box-sizing: border-box; -webkit-tap-highlight-color: transparent; }
     body { margin: 0; background: #000; color: #fff; font-family: -apple-system, BlinkMacSystemFont, sans-serif; overflow: hidden; width: 100vw; height: 100dvh; }
     #container { position: relative; width: 100%; height: 100dvh; }
     video, canvas { position: absolute; top: 0; left: 0; width: 100%; height: 100%; object-fit: cover; }
+    #overlay { touch-action: manipulation; }
     #versionBadge {
       position: absolute; top: max(12px, env(safe-area-inset-top)); left: 14px;
       background: rgba(15, 15, 18, 0.82); backdrop-filter: blur(6px); -webkit-backdrop-filter: blur(6px);
@@ -85,7 +86,7 @@
   <div id="container">
     <video id="video" playsinline autoplay muted></video>
     <canvas id="overlay"></canvas>
-    <div id="versionBadge">v.1.1.0 AI</div>
+    <div id="versionBadge">v.1.1.1 AI</div>
     <div id="clockOverlay">2026-00-00 00:00:00</div>
     <button id="recBtn" type="button">
       <svg viewBox="0 0 24 24" width="24" height="24" fill="currentColor">
@@ -115,7 +116,7 @@
         </div>
         <div class="ai-box">
           <div class="ai-header">
-            <span>온디바이스 신경망 AI 학습</span>
+            <span>터치 지정 또는 자동 후보 학습</span>
             <b id="aiSampleStat">렌즈: 0 | 오탐: 0</b>
           </div>
           <div class="ai-btns">
@@ -125,21 +126,19 @@
             <button id="resetAiBtn" type="button">초기화</button>
           </div>
         </div>
-        <div id="status">대기 중... 카메라 시작 후 의심 지점을 비추세요.</div>
+        <div id="status">화면에서 렌즈 위치를 직접 터치한 뒤 [+렌즈 샘플]을 누르세요.</div>
       </div>
     </div>
   </div>
   <script>
-    const APP_VERSION = 'v.1.1.0';
+    const APP_VERSION = 'v.1.1.1';
     const isIOS = /iPad|iPhone|iPod/.test(navigator.userAgent) || (navigator.platform === 'MacIntel' && navigator.maxTouchPoints > 1);
 
-    // 24x24 원본 패치 기반 경량 신경망 분류기 (16차원 광학·공간·색채 특징 -> 은닉층 12노드 -> 출력 1노드)
     const LensMicroAI = (() => {
-      const STORAGE_KEY = 'lens_micro_ai_v110';
+      const STORAGE_KEY = 'lens_micro_ai_v111';
       const IN_DIM = 16;
       const HID_DIM = 12;
 
-      // 사전 학습된 초기 가중치 (동심원 집중도, 코팅 색수차, 어두운 하우징 대비, 선형 경계 억제 반영)
       let W1 = new Float32Array(IN_DIM * HID_DIM);
       let b1 = new Float32Array(HID_DIM);
       let W2 = new Float32Array(HID_DIM);
@@ -154,19 +153,18 @@
         for (let h = 0; h < HID_DIM; h++) W2[h] = (h % 2 === 0 ? 0.35 : -0.25);
         b2 = -0.35;
 
-        // 핵심 광학 뉴런 사전 세팅 (동심원 회절 + 코팅 색채 + 점멸 스파이크 우대, 직선 엣지 감점)
-        W1[0 * HID_DIM + 0] = 1.45;  // 코어 밝기
-        W1[1 * HID_DIM + 0] = 1.85;  // 근접 대비 (center - ring2)
-        W1[2 * HID_DIM + 0] = 1.65;  // 외곽 대비 (center - ring5)
-        W1[3 * HID_DIM + 0] = 1.30;  // 렌즈 코팅 RGB 색채 편차
-        W1[4 * HID_DIM + 0] = 1.75;  // 시간축 점멸 스파이크
-        W1[5 * HID_DIM + 0] = -2.20; // 직선 경계선(Edge) 지수 (높을수록 오탐)
-        W1[6 * HID_DIM + 0] = 1.40;  // 360도 대칭성 지수
+        W1[0 * HID_DIM + 0] = 1.45;
+        W1[1 * HID_DIM + 0] = 1.85;
+        W1[2 * HID_DIM + 0] = 1.65;
+        W1[3 * HID_DIM + 0] = 1.30;
+        W1[4 * HID_DIM + 0] = 1.75;
+        W1[5 * HID_DIM + 0] = -2.20;
+        W1[6 * HID_DIM + 0] = 1.40;
         W2[0] = 1.65;
 
-        W1[7 * HID_DIM + 1] = 1.50;  // 어두운 렌즈 하우징(테두리) 존재 여부
-        W1[8 * HID_DIM + 1] = 1.25;  // 청록/보라 코팅 비율
-        W1[9 * HID_DIM + 1] = -1.80; // 넓은 과포화 면적 패널티
+        W1[7 * HID_DIM + 1] = 1.50;
+        W1[8 * HID_DIM + 1] = 1.25;
+        W1[9 * HID_DIM + 1] = -1.80;
         W2[1] = 1.35;
       }
 
@@ -174,7 +172,7 @@
         try {
           const payload = {
             W1: Array.from(W1), b1: Array.from(b1), W2: Array.from(W2), b2: b2,
-            posSamples: posSamples.slice(-60), negSamples: negSamples.slice(-60)
+            posSamples: posSamples.slice(-80), negSamples: negSamples.slice(-80)
           };
           localStorage.setItem(STORAGE_KEY, JSON.stringify(payload));
         } catch (e) {}
@@ -215,7 +213,7 @@
         saveState();
       }
 
-      function train(epochs = 45, lr = 0.08) {
+      function train(epochs = 55, lr = 0.09) {
         const dataset = new Array();
         for (const f of posSamples) dataset.push({ x: f, y: 1.0 });
         for (const f of negSamples) dataset.push({ x: f, y: 0.0 });
@@ -295,10 +293,13 @@
     let recStartTime = 0, recElapsedText = '00:00', flashMode = 'ramp';
     let stream = null, track = null, torchOn = false, torchSupported = false, torchChangeTime = 0;
     let strobeTimer = null, animFrameId = null;
-    let offBaseline = null, temporalAvg = null, currGray = null, currChroma = null;
+    let offBaseline = null, temporalAvg = null, currGray = null;
     let lastTargets = new Array(), latestCandidateFeatures = new Array();
     let lastDetectTime = 0, lastProcessTime = 0;
     let pulseStep = 0, touchStartY = 0, isConstantTorchMode = false;
+
+    // 사용자가 화면을 터치해 직접 지정한 카메라 렌즈 위치 (비디오 원본 해상도 좌표)
+    let manualPin = null;
 
     function updateAiStatUI() {
       const c = LensMicroAI.getCounts();
@@ -306,24 +307,76 @@
     }
     updateAiStatUI();
 
+    // 화면(CSS) 터치 좌표를 object-fit: cover가 적용된 실제 비디오 원본 좌표로 정확히 변환
+    function mapScreenToVideo(clientX, clientY) {
+      const rect = canvas.getBoundingClientRect();
+      const vw = video.videoWidth || 1280;
+      const vh = video.videoHeight || 720;
+      const screenW = rect.width || window.innerWidth;
+      const screenH = rect.height || window.innerHeight;
+      const videoRatio = vw / vh;
+      const screenRatio = screenW / screenH;
+
+      let visibleW = vw, visibleH = vh, offsetX = 0, offsetY = 0;
+      if (videoRatio > screenRatio) {
+        visibleW = vh * screenRatio;
+        offsetX = (vw - visibleW) / 2;
+      } else {
+        visibleH = vw / screenRatio;
+        offsetY = (vh - visibleH) / 2;
+      }
+
+      const normX = Math.max(0, Math.min(1, (clientX - rect.left) / screenW));
+      const normY = Math.max(0, Math.min(1, (clientY - rect.top) / screenH));
+      return {
+        x: Math.round(offsetX + normX * visibleW),
+        y: Math.round(offsetY + normY * visibleH)
+      };
+    }
+
+    canvas.addEventListener('pointerdown', (e) => {
+      if (!isRunning) {
+        statusEl.textContent = '먼저 [카메라 시작]을 누른 뒤 렌즈 위치를 터치하세요.';
+        return;
+      }
+      const pt = mapScreenToVideo(e.clientX, e.clientY);
+      manualPin = { x: pt.x, y: pt.y, time: performance.now() };
+      statusEl.textContent = '렌즈 위치 지정됨! 이제 하단 [+렌즈 샘플] 또는 [+오탐 샘플]을 누르세요.';
+    });
+
     document.getElementById('addPosBtn').onclick = () => {
+      if (manualPin && isRunning) {
+        const feat = extractPatchFeatures(manualPin.x, manualPin.y, 65);
+        LensMicroAI.addSample(feat, true);
+        updateAiStatUI();
+        statusEl.textContent = '터치 지정 위치가 [카메라 렌즈] 샘플로 저장되었습니다! (모은 뒤 [AI 학습])';
+        return;
+      }
       if (latestCandidateFeatures.length === 0) {
-        statusEl.textContent = '수집할 반사 후보가 화면에 없습니다. 노란 박스 안에 렌즈를 비춰주세요.';
+        statusEl.textContent = '먼저 화면에서 카메라 렌즈 위치를 손가락으로 터치해 지정하세요.';
         return;
       }
       LensMicroAI.addSample(latestCandidateFeatures.at(0), true);
       updateAiStatUI();
-      statusEl.textContent = '진짜 카메라 렌즈 샘플이 저장되었습니다. (모은 뒤 [AI 학습] 클릭)';
+      statusEl.textContent = '자동 감지 후보가 [카메라 렌즈] 샘플로 저장되었습니다.';
     };
 
     document.getElementById('addNegBtn').onclick = () => {
+      if (manualPin && isRunning) {
+        const feat = extractPatchFeatures(manualPin.x, manualPin.y, 45);
+        LensMicroAI.addSample(feat, false);
+        updateAiStatUI();
+        manualPin = null;
+        statusEl.textContent = '터치 지정 위치가 [오탐(일반 반사)] 샘플로 저장되었습니다.';
+        return;
+      }
       if (latestCandidateFeatures.length === 0) {
-        statusEl.textContent = '현재 오탐으로 잡힌 후보가 없습니다.';
+        statusEl.textContent = '오탐으로 지정할 위치를 화면에서 터치하거나 오탐 발생 시 누르세요.';
         return;
       }
       for (const feat of latestCandidateFeatures) LensMicroAI.addSample(feat, false);
       updateAiStatUI();
-      statusEl.textContent = '오탐(일반 반사) 샘플이 저장되었습니다. (모은 뒤 [AI 학습] 클릭)';
+      statusEl.textContent = '현재 오탐 후보가 [일반 반사] 샘플로 저장되었습니다.';
     };
 
     document.getElementById('trainAiBtn').onclick = () => {
@@ -332,12 +385,14 @@
         statusEl.textContent = '최소 2개 이상의 렌즈/오탐 샘플을 먼저 수집해 주세요.';
         return;
       }
-      LensMicroAI.train(50, 0.09);
-      statusEl.textContent = 'AI 신경망 가중치 학습 완료! 즉시 현장에 반영되었습니다.';
+      LensMicroAI.train(55, 0.09);
+      manualPin = null;
+      statusEl.textContent = 'AI 신경망 가중치 학습 완료! 터치한 렌즈 패턴이 반영되었습니다.';
     };
 
     document.getElementById('resetAiBtn').onclick = () => {
       LensMicroAI.reset();
+      manualPin = null;
       updateAiStatUI();
       statusEl.textContent = 'AI 모델이 초기 기본 가중치로 초기화되었습니다.';
     };
@@ -495,7 +550,7 @@
         torchSupported = Boolean(caps.torch);
 
         isRunning = true;
-        offBaseline = null; temporalAvg = null; lastTargets = new Array();
+        offBaseline = null; temporalAvg = null; lastTargets = new Array(); manualPin = null;
         toggleBtn.textContent = '카메라 멈춤'; toggleBtn.classList.add('running');
 
         await new Promise(r => setTimeout(r, 200));
@@ -518,7 +573,7 @@
       if (track) { try { track.applyConstraints({ advanced: new Array({ torch: false }) }); } catch (e) {} track.stop(); track = null; }
       if (stream) { stream.getTracks().forEach(t => t.stop()); stream = null; }
       video.srcObject = null; torchOn = false; offBaseline = null; temporalAvg = null;
-      currGray = null; currChroma = null; lastTargets = new Array(); latestCandidateFeatures = new Array();
+      currGray = null; lastTargets = new Array(); latestCandidateFeatures = new Array(); manualPin = null;
       ctx.clearRect(0, 0, canvas.width, canvas.height);
       toggleBtn.textContent = '카메라 시작'; toggleBtn.classList.remove('running');
       statusEl.textContent = '카메라가 정지되었습니다.';
@@ -572,7 +627,7 @@
       if (flashMode === 'flicker') {
         isConstantTorchMode = false;
         offBaseline = null;
-        statusEl.textContent = '플리커 + AI 추론 중... 의심 반사 패치를 신경망으로 판별합니다.';
+        statusEl.textContent = '플리커 + AI 추론 중... 렌즈 위치를 터치해 학습시킬 수 있습니다.';
         const flickerTick = async () => {
           if (!isRunning || !track || flashMode !== 'flicker') return;
           const intervalMs = Math.max(40, Number(intervalInput.value));
@@ -587,12 +642,12 @@
         isConstantTorchMode = true;
         offBaseline = null;
         setTorchState(true, 1.0);
-        statusEl.textContent = '점진 펄스(iOS) + AI 추론 중... 24x24 원본 패치를 정밀 분석합니다.';
+        statusEl.textContent = '점진 펄스(iOS) + AI 추론 중... 렌즈 위치를 터치해 학습시킬 수 있습니다.';
       } else {
         isConstantTorchMode = true;
         offBaseline = null;
         const waveLevels = new Array(0.25, 0.45, 0.7, 1.0, 0.7, 0.45);
-        statusEl.textContent = '점진 펄스(Android) + AI 추론 중... 강도 변화 반사를 분석합니다.';
+        statusEl.textContent = '점진 펄스(Android) + AI 추론 중... 렌즈 위치를 터치해 학습시키세요.';
         const androidRampTick = async () => {
           if (!isRunning || !track || flashMode !== 'ramp' || isIOS) return;
           const stepMs = Math.max(40, Number(intervalInput.value));
@@ -646,6 +701,39 @@
       ctx.setLineDash(new Array(12, 8)); ctx.strokeRect(guide.bx, guide.by, guide.boxW, guide.boxH);
       ctx.setLineDash(new Array());
 
+      // 1) 사용자가 화면을 터치해 직접 표시한 학습 타겟 마커 (파란색 조준원)
+      if (manualPin) {
+        ctx.save();
+        ctx.strokeStyle = '#38bdf8';
+        ctx.lineWidth = 4;
+        ctx.beginPath();
+        ctx.arc(manualPin.x, manualPin.y, 24, 0, Math.PI * 2);
+        ctx.stroke();
+
+        ctx.setLineDash(new Array(5, 4));
+        ctx.beginPath();
+        ctx.arc(manualPin.x, manualPin.y, 12, 0, Math.PI * 2);
+        ctx.stroke();
+        ctx.setLineDash(new Array());
+
+        ctx.beginPath();
+        ctx.moveTo(manualPin.x - 32, manualPin.y); ctx.lineTo(manualPin.x + 32, manualPin.y);
+        ctx.moveTo(manualPin.x, manualPin.y - 32); ctx.lineTo(manualPin.x, manualPin.y + 32);
+        ctx.stroke();
+
+        const pinLabel = '터치 지정 (샘플 대기)';
+        ctx.font = 'bold 14px -apple-system, sans-serif';
+        const ptw = ctx.measureText(pinLabel).width;
+        const plx = Math.min(Math.max(manualPin.x - ptw / 2 - 6, 8), w - ptw - 20);
+        const ply = manualPin.y > 60 ? manualPin.y - 32 : manualPin.y + 42;
+        ctx.fillStyle = 'rgba(2, 132, 199, 0.95)';
+        ctx.fillRect(plx, ply - 16, ptw + 12, 22);
+        ctx.fillStyle = '#ffffff';
+        ctx.fillText(pinLabel, plx + 6, ply);
+        ctx.restore();
+      }
+
+      // 2) AI 자동 검출 타겟 마커
       for (const t of targets) {
         const style = getConfidenceStyle(t.conf);
         ctx.strokeStyle = style.stroke; ctx.lineWidth = 4;
@@ -729,7 +817,6 @@
       }
       recCtx.restore();
     }
-    // 원본 고해상도 비디오에서 24x24 패치를 잘라내어 AI 신경망 입력용 16차원 광학·공간 특징 벡터 추출
     function extractPatchFeatures(origX, origY, spikeVal) {
       const half = 12;
       const sx = Math.max(0, Math.min(video.videoWidth - 24, origX - half));
@@ -737,14 +824,12 @@
       patchCtx.drawImage(video, sx, sy, 24, 24, 0, 0, 24, 24);
       const pData = patchCtx.getImageData(0, 0, 24, 24).data;
 
-      // 중심(12,12) 기준 반경별 밝기 및 RGB 채널 통계 계산
       let coreSum = 0, coreCount = 0;
       let r2Sum = 0, r2Count = 0;
       let r5Sum = 0, r5Count = 0;
       let r9Sum = 0, r9Count = 0;
       let chromaMax = 0, bluePurpleRatio = 0, satCount = 0;
 
-      // 8방향 대칭성 및 직선 엣지 판별용
       const dirSums = new Float32Array(8);
       const dirCounts = new Float32Array(8);
 
@@ -766,7 +851,7 @@
             if ((b + r) * 0.5 > g) bluePurpleRatio += ((b + r) * 0.5 - g);
           } else if (dist <= 7.5) {
             r5Sum += lum; r5Count++;
-            const angle = Math.atan2(dy, dx); // -PI ~ PI
+            const angle = Math.atan2(dy, dx);
             const sector = Math.min(7, Math.max(0, Math.floor(((angle + Math.PI) / (Math.PI * 2)) * 8)));
             dirSums[sector] += lum;
             dirCounts[sector] += 1;
@@ -781,7 +866,6 @@
       const r5Lum = r5Sum / Math.max(1, r5Count);
       const r9Lum = r9Sum / Math.max(1, r9Count);
 
-      // 직선 경계선(Edge) 지수: 마주보는 두 방향이 동시에 밝으면 높은 값 (오탐 특징)
       let oppositeBrightScore = 0;
       for (let s = 0; s < 4; s++) {
         const d1 = dirSums[s] / Math.max(1, dirCounts[s]);
@@ -790,7 +874,6 @@
         if (pairMin > oppositeBrightScore) oppositeBrightScore = pairMin;
       }
 
-      // 360도 대칭성 지수
       let sectorStd = 0;
       for (let s = 0; s < 8; s++) {
         const val = dirSums[s] / Math.max(1, dirCounts[s]);
@@ -799,22 +882,22 @@
       const symmetry = Math.max(0, 1 - (sectorStd / (8 * 90)));
 
       const feat = new Float32Array(16);
-      feat[0] = coreLum / 255;                                   // 코어 밝기
-      feat[1] = Math.max(0, (coreLum - r2Lum) / 140);            // 근접 대비
-      feat[2] = Math.max(0, (coreLum - r5Lum) / 160);            // 외곽 대비
-      feat[3] = Math.min(1, chromaMax / 65);                     // 렌즈 코팅 색수차
-      feat[4] = Math.min(1, spikeVal / 90);                      // 시간축 반사 스파이크
-      feat[5] = oppositeBrightScore;                             // 직선 엣지 오탐 지수
-      feat[6] = symmetry;                                        // 360도 점광원 대칭성
-      feat[7] = Math.max(0, (110 - r9Lum) / 110);                // 어두운 렌즈 하우징 배경
-      feat[8] = Math.min(1, (bluePurpleRatio / Math.max(1, r2Count)) / 35); // 청록/보라 코팅 편향
-      feat[9] = satCount / Math.max(1, coreCount);               // 과포화 포화율
-      feat[10] = Math.max(0, (r2Lum - r5Lum) / 100);             // 2차 빛번짐 기울기
-      feat[11] = Math.max(0, (r5Lum - r9Lum) / 80);              // 3차 빛번짐 기울기
+      feat[0] = coreLum / 255;
+      feat[1] = Math.max(0, (coreLum - r2Lum) / 140);
+      feat[2] = Math.max(0, (coreLum - r5Lum) / 160);
+      feat[3] = Math.min(1, chromaMax / 65);
+      feat[4] = Math.min(1, spikeVal / 90);
+      feat[5] = oppositeBrightScore;
+      feat[6] = symmetry;
+      feat[7] = Math.max(0, (110 - r9Lum) / 110);
+      feat[8] = Math.min(1, (bluePurpleRatio / Math.max(1, r2Count)) / 35);
+      feat[9] = satCount / Math.max(1, coreCount);
+      feat[10] = Math.max(0, (r2Lum - r5Lum) / 100);
+      feat[11] = Math.max(0, (r5Lum - r9Lum) / 80);
       feat[12] = coreLum > 140 ? 1.0 : 0.0;
       feat[13] = r5Lum < 95 ? 1.0 : 0.0;
       feat[14] = chromaMax > 18 ? 1.0 : 0.0;
-      feat[15] = 1.0;                                            // 상수 바이어스 보조
+      feat[15] = 1.0;
       return feat;
     }
 
@@ -883,7 +966,6 @@
             const center = currGray[idx];
             if (center < 130) continue;
 
-            // 1차 광학 후보 추출 (AI가 정밀 판별할 수 있도록 후보 문턱을 넓게 포착)
             let spike = 0;
             if (!isConstantTorchMode && offBaseline && offBaseline.length === pixelCount) {
               spike = center - getLocalPrevMax(offBaseline, sw, x, y, 4);
@@ -905,7 +987,6 @@
           }
         }
 
-        // 상위 후보 최대 5개 추출 후 원본 고해상도 24x24 패치를 잘라 AI 신경망 분류기 실행
         rawProposals.sort((a, b) => b.score - a.score);
         const topProposals = new Array();
         for (const p of rawProposals) {
