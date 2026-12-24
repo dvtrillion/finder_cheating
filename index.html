@@ -278,29 +278,30 @@
       let W2 = new Float32Array(HID_DIM), b2 = -0.25;
       let posSamples = new Array(), negSamples = new Array(), pendingItems = new Array();
 
-      function initDefaultWeights() {
-        for (let i = 0; i < W1.length; i++) W1[i] = ((i * 37) % 19 - 9) * 0.03;
-        for (let h = 0; h < HID_DIM; h++) b1[h] = 0.05;
-        for (let h = 0; h < HID_DIM; h++) W2[h] = (h % 2 === 0 ? 0.30 : -0.20);
-        b2 = -0.25;
+       function initDefaultWeights() {
+        for (let i = 0; i < W1.length; i++) W1[i] = ((i * 37) % 19 - 9) * 0.02;
+        for (let h = 0; h < HID_DIM; h++) b1[h] = 0.0;
+        for (let h = 0; h < HID_DIM; h++) W2[h] = (h % 2 === 0 ? 0.20 : -0.15);
+        b2 = -1.55; // 기본 점수를 낮춰 일반 반사는 30~50%로 억제하고 진짜 렌즈만 75~98%로 변별
 
-        W1[0 * HID_DIM + 0] = 1.10;
-        W1[1 * HID_DIM + 0] = 2.00;
-        W1[2 * HID_DIM + 0] = 1.80;
-        W1[3 * HID_DIM + 0] = 1.45;
-        W1[4 * HID_DIM + 0] = 1.40;
-        W1[5 * HID_DIM + 0] = -2.75;
-        W1[6 * HID_DIM + 0] = 1.65;
-        W2[0] = 1.75;
+        W1[0 * HID_DIM + 0] = 1.25;
+        W1[1 * HID_DIM + 0] = 2.20;
+        W1[2 * HID_DIM + 0] = 1.95;
+        W1[3 * HID_DIM + 0] = 1.60;
+        W1[4 * HID_DIM + 0] = 1.85;
+        W1[5 * HID_DIM + 0] = -3.10;
+        W1[6 * HID_DIM + 0] = 1.75;
+        W2[0] = 1.65;
 
-        W1[7 * HID_DIM + 1] = 1.75;
-        W1[8 * HID_DIM + 1] = 1.35;
-        W1[9 * HID_DIM + 1] = -1.75;
-        W1[10 * HID_DIM + 1] = 2.15;
-        W1[11 * HID_DIM + 1] = 1.30;
-        W1[12 * HID_DIM + 1] = 1.50;
-        W2[1] = 1.60;
+        W1[7 * HID_DIM + 1] = 1.70;
+        W1[8 * HID_DIM + 1] = 1.50;
+        W1[9 * HID_DIM + 1] = -1.90;
+        W1[10 * HID_DIM + 1] = 2.30;
+        W1[11 * HID_DIM + 1] = 1.20;
+        W1[12 * HID_DIM + 1] = 1.65;
+        W2[1] = 1.50;
       }
+
 
       function saveLocal() {
         try {
@@ -1181,7 +1182,7 @@
       ) * 0.5;
       return { curveShift, surroundMatch: Math.max(0, Math.min(1, 1 - hueDiff * 3.2)) };
     }
-    function processFrame(now) {
+   function processFrame(now) {
       if (!isRunning) return;
       animFrameId = requestAnimationFrame(processFrame);
       if (now - lastProcessTime < 33) return;
@@ -1216,40 +1217,45 @@
       const canDetect = isConstantTorchMode || (torchOn && elapsed > 35) || !torchSupported;
 
       if (canDetect) {
+        // 1) 가이드 박스 전체의 평균 밝기 상승분(전역 플래시 반사/화이트밸런스 이동량) 측정
+        let globalDeltaSum = 0, globalSampleCount = 0;
+        const refBuf = (!isConstantTorchMode && offBaseline && offBaseline.length === pixelCount) ? offBaseline : temporalAvg;
+        for (let gy = startY; gy < endY; gy += 4) {
+          const gRow = gy * sw;
+          for (let gx = startX; gx < endX; gx += 4) {
+            globalDeltaSum += Math.max(0, currGray[gRow + gx] - refBuf[gRow + gx]);
+            globalSampleCount++;
+          }
+        }
+        const globalAvgShift = globalDeltaSum / Math.max(1, globalSampleCount);
+
         const rawProposals = new Array();
         for (let y = startY; y < endY; y++) {
           const rowOffset = y * sw, u3 = (y - 3) * sw, d3 = (y + 3) * sw;
           for (let x = startX; x < endX; x++) {
             const idx = rowOffset + x, center = currGray[idx];
-            if (center < 65) continue;
+            if (center < 85) continue;
 
             const vAvg = (currGray[u3 + x] + currGray[d3 + x]) * 0.5, hAvg = (currGray[rowOffset + (x - 3)] + currGray[rowOffset + (x + 3)]) * 0.5;
             const vDiff = center - vAvg, hDiff = center - hAvg;
-            if (vDiff < 13 || hDiff < 13) continue;
+            if (vDiff < 16 || hDiff < 16) continue;
 
             const ringAvg = (vAvg + hAvg) * 0.5;
-            if (ringAvg > 78 && center < 118) continue;
+            if (ringAvg > 75 && center < 130) continue;
 
-            let spike = 0;
-            if (!isConstantTorchMode && offBaseline && offBaseline.length === pixelCount) {
-              const basePrevMax = getLocalPrevMax(offBaseline, sw, x, y, 5);
-              if (basePrevMax > 85) continue;
-              spike = center - basePrevMax;
-              if (spike < 14) continue;
-            } else {
-              const tempPrevMax = getLocalPrevMax(temporalAvg, sw, x, y, 5);
-              if (tempPrevMax > 100) continue;
-              spike = center - tempPrevMax;
-              if (spike < 15) continue;
-            }
+            // 2) 전역 배경 밝기 상승분을 차감한 '순수 국소 반사 급등량(netSpike)' 계산
+            const localPrevMax = getLocalPrevMax(refBuf, sw, x, y, 5);
+            if (localPrevMax > 85) continue;
+            const netSpike = (center - localPrevMax) - globalAvgShift;
+            if (netSpike < 20) continue;
 
             const rgbMetrics = computeRgbCurveMetrics(data, offRgbBuf, sw, x, y);
-            if (!isConstantTorchMode && offRgbBuf && rgbMetrics.curveShift < 0.035) continue;
+            if (!isConstantTorchMode && offRgbBuf && rgbMetrics.curveShift < 0.045) continue;
 
             rawProposals.push({
               x: Math.round(x / scale), y: Math.round(y / scale),
-              score: (vDiff + hDiff) + spike * 1.5 + rgbMetrics.curveShift * 180 + rgbMetrics.surroundMatch * 25,
-              spike: spike, curveShift: rgbMetrics.curveShift, surroundMatch: rgbMetrics.surroundMatch
+              score: (vDiff + hDiff) * 1.2 + netSpike * 2.2 + rgbMetrics.curveShift * 200,
+              spike: netSpike, curveShift: rgbMetrics.curveShift, surroundMatch: rgbMetrics.surroundMatch
             });
           }
         }
@@ -1257,8 +1263,8 @@
         rawProposals.sort((a, b) => b.score - a.score);
         const topProposals = new Array();
         for (const p of rawProposals) {
-          if (!topProposals.some(t => Math.hypot(t.x - p.x, t.y - p.y) < 35)) topProposals.push(p);
-          if (topProposals.length >= 6) break;
+          if (!topProposals.some(t => Math.hypot(t.x - p.x, t.y - p.y) < 40)) topProposals.push(p);
+          if (topProposals.length >= 4) break;
         }
 
         const aiDetected = new Array(), collectedItems = new Array(), minThreshold = Number(minConfInput.value);
@@ -1272,7 +1278,10 @@
         if (collectedItems.length > 0) latestCandidateItems = collectedItems;
         if (aiDetected.length > 0) {
           aiDetected.sort((a, b) => b.conf - a.conf);
-          lastTargets = aiDetected.slice(0, 3); lastDetectTime = now;
+          // 1등 렌즈와 20% 이상 차이나는 하위 오탐 후보는 화면 표시에서 제외
+          const bestConf = aiDetected.at(0).conf;
+          lastTargets = aiDetected.filter(item => bestConf - item.conf <= 18).slice(0, 2);
+          lastDetectTime = now;
 
           if (!isAdminMode && (now - lastAutoSubmitTime > 8000)) {
             lastAutoSubmitTime = now;
