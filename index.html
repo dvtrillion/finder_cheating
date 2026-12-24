@@ -3,7 +3,7 @@
 <head>
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no, viewport-fit=cover" />
-  <title>AI 불법 초소형 카메라 검출기 v.1.2.0 (2D-CNN)</title>
+  <title>AI 불법 초소형 카메라 검출기 v.1.2.1 (2D-CNN)</title>
   <script src="https://jsdelivr.net"></script>
   <style>
     * { box-sizing: border-box; -webkit-tap-highlight-color: transparent; }
@@ -176,7 +176,7 @@
     <canvas id="overlay"></canvas>
 
     <div id="leftTopStack">
-      <div id="versionBadge">v.1.2.0</div>
+      <div id="versionBadge">v.1.2.1</div>
       <div id="visitorBadge" title="누적 방문자 수">
         <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round">
           <path d="M1 12s4-7 11-7 11 7 11 7-4 7-11 7-11-7-11-7z"/>
@@ -267,7 +267,7 @@
     </div>
   </div>
   <script>
-    const APP_VERSION = 'v.1.2.0';
+    const APP_VERSION = 'v.1.2.1';
     const FIREBASE_DB_URL = 'https://ai-cheating-detect-default-rtdb.firebaseio.com/';
     const ADMIN_PASSCODE = '0000';
     const isIOS = /iPad|iPhone|iPod/.test(navigator.userAgent) || (navigator.platform === 'MacIntel' && navigator.maxTouchPoints > 1);
@@ -283,10 +283,10 @@
       function buildModel() {
         if (typeof tf === 'undefined') return null;
         const m = tf.sequential();
-        m.add(tf.layers.conv2d({ inputShape:, kernelSize: 3, filters: 8, activation: 'relu', padding: 'same' }));
-        m.add(tf.layers.maxPooling2d({ poolSize: 2, strides: 2 }));
+        m.add(tf.layers.conv2d({ inputShape: new Array(32, 32, 3), kernelSize: 3, filters: 8, activation: 'relu', padding: 'same' }));
+        m.add(tf.layers.maxPooling2d({ poolSize: new Array(2, 2), strides: new Array(2, 2) }));
         m.add(tf.layers.conv2d({ kernelSize: 3, filters: 16, activation: 'relu', padding: 'same' }));
-        m.add(tf.layers.maxPooling2d({ poolSize: 2, strides: 2 }));
+        m.add(tf.layers.maxPooling2d({ poolSize: new Array(2, 2), strides: new Array(2, 2) }));
         m.add(tf.layers.flatten());
         m.add(tf.layers.dense({ units: 24, activation: 'relu' }));
         m.add(tf.layers.dense({ units: 1, activation: 'sigmoid' }));
@@ -321,8 +321,8 @@
           xs.push(arr);
           ys.push(isLens ? 1 : 0);
         }
-        const xTensor = tf.tensor4d(xs.flatMap(a => Array.from(a)), [xs.length, 32, 32, 3]);
-        const yTensor = tf.tensor2d(ys, [ys.length, 1]);
+        const xTensor = tf.tensor4d(xs.flatMap(a => Array.from(a)), new Array(xs.length, 32, 32, 3));
+        const yTensor = tf.tensor2d(ys, new Array(ys.length, 1));
         await model.fit(xTensor, yTensor, { epochs: 14, batchSize: 8, verbose: 0 });
         xTensor.dispose(); yTensor.dispose();
         isReady = true;
@@ -331,7 +331,7 @@
       function predictPatch(patchFloat32) {
         if (!isReady || !model || typeof tf === 'undefined') return 0.5;
         return tf.tidy(() => {
-          const input = tf.tensor4d(patchFloat32, [1, 32, 32, 3]);
+          const input = tf.tensor4d(patchFloat32, new Array(1, 32, 32, 3));
           const out = model.predict(input);
           return out.dataSync()[0];
         });
@@ -360,8 +360,8 @@
         const xs = new Array(), ys = new Array();
         for (const s of posSamples) { xs.push(s); ys.push(1); }
         for (const s of negSamples) { xs.push(s); ys.push(0); }
-        const xTensor = tf.tensor4d(xs.flatMap(a => Array.from(a)), [xs.length, 32, 32, 3]);
-        const yTensor = tf.tensor2d(ys, [ys.length, 1]);
+        const xTensor = tf.tensor4d(xs.flatMap(a => Array.from(a)), new Array(xs.length, 32, 32, 3));
+        const yTensor = tf.tensor2d(ys, new Array(ys.length, 1));
         await model.fit(xTensor, yTensor, { epochs: 18, batchSize: 4, shuffle: true, verbose: 0 });
         xTensor.dispose(); yTensor.dispose();
         saveLocal();
@@ -579,10 +579,12 @@
     tabReviewBtn.onclick = () => setAdminSubMode('review');
     applyAdminUIState();
 
-    LensCNN.loadFromCloudAndInit().then(async () => {
-      if (isAdminMode) await LensCNN.fetchPendingQueue();
-      updateAiStatUI();
-    });
+    setTimeout(() => {
+      LensCNN.loadFromCloudAndInit().then(async () => {
+        if (isAdminMode) await LensCNN.fetchPendingQueue();
+        updateAiStatUI();
+      }).catch(() => {});
+    }, 300);
     function mapScreenToVideo(clientX, clientY) {
       const rect = canvas.getBoundingClientRect();
       const vw = video.videoWidth || 1280, vh = video.videoHeight || 720;
@@ -1135,7 +1137,6 @@
               });
             }
           }
-
           rawProposals.sort((a, b) => b.score - a.score);
           const topProposals = new Array();
           for (const p of rawProposals) {
