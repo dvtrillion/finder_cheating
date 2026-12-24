@@ -3,7 +3,7 @@
 <head>
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no, viewport-fit=cover" />
-  <title>AI 불법 초소형 카메라 검출기 v.1.1.5</title>
+  <title>AI 불법 초소형 카메라 검출기 v.1.1.6</title>
   <style>
     * { box-sizing: border-box; -webkit-tap-highlight-color: transparent; }
     body { margin: 0; background: #000; color: #fff; font-family: -apple-system, BlinkMacSystemFont, sans-serif; overflow: hidden; width: 100vw; height: 100dvh; }
@@ -125,7 +125,7 @@
   <div id="container">
     <video id="video" playsinline autoplay muted></video>
     <canvas id="overlay"></canvas>
-    <div id="versionBadge">v.1.1.5</div>
+    <div id="versionBadge">v.1.1.6</div>
     <div id="clockOverlay">2026-00-00 00:00:00</div>
     <button id="adminEntryBtn" type="button">관리자 모드</button>
     <button id="recBtn" type="button">
@@ -143,16 +143,16 @@
       </div>
       <div id="collapsibleArea">
         <div class="row">
-          <span>카메라 노출(어둡게): <b id="expVal">-2.4 EV</b></span>
-          <input type="range" id="expSlider" min="-3" max="0" step="0.2" value="-2.4" />
+          <span>카메라 노출(어둡게): <b id="expVal">-2.2 EV</b></span>
+          <input type="range" id="expSlider" min="-3" max="0" step="0.2" value="-2.2" />
         </div>
         <div class="row">
-          <span>AI 검출 기준: <b id="confVal">62%</b></span>
-          <input type="range" id="minConf" min="45" max="95" value="62" />
+          <span>AI 검출 기준: <b id="confVal">60%</b></span>
+          <input type="range" id="minConf" min="45" max="95" value="60" />
         </div>
         <div class="row" id="intervalRow">
           <span id="intLabel">점진 펄스: <b id="intVal">자동 최적화</b></span>
-          <input type="range" id="interval" min="40" max="500" step="10" value="80" />
+          <input type="range" id="interval" min="80" max="500" step="10" value="180" />
         </div>
         <div id="adminPanel">
           <div class="admin-tabs">
@@ -190,20 +190,20 @@
     </div>
   </div>
   <script>
-    const APP_VERSION = 'v.1.1.5';
-    const FIREBASE_DB_URL = 'https://ai-cheating-detect-default-rtdb.firebaseio.com';
+    const APP_VERSION = 'v.1.1.6';
+    const FIREBASE_DB_URL = 'https://ai-cheating-detect-default-rtdb.firebaseio.com/';
     const ADMIN_PASSCODE = '0000';
     const isIOS = /iPad|iPhone|iPod/.test(navigator.userAgent) || (navigator.platform === 'MacIntel' && navigator.maxTouchPoints > 1);
 
     const LensMicroAI = (() => {
-      const STORAGE_KEY = 'lens_micro_ai_approved_v2';
+      const STORAGE_KEY = 'lens_micro_ai_approved_v3';
       const IN_DIM = 16;
       const HID_DIM = 12;
 
       let W1 = new Float32Array(IN_DIM * HID_DIM);
       let b1 = new Float32Array(HID_DIM);
       let W2 = new Float32Array(HID_DIM);
-      let b2 = -0.25;
+      let b2 = -0.20;
 
       let posSamples = new Array();
       let negSamples = new Array();
@@ -213,21 +213,23 @@
         for (let i = 0; i < W1.length; i++) W1[i] = ((i * 37) % 19 - 9) * 0.03;
         for (let h = 0; h < HID_DIM; h++) b1[h] = 0.05;
         for (let h = 0; h < HID_DIM; h++) W2[h] = (h % 2 === 0 ? 0.30 : -0.20);
-        b2 = -0.25;
+        b2 = -0.20;
 
-        W1[0 * HID_DIM + 0] = 1.35;
-        W1[1 * HID_DIM + 0] = 1.90;
-        W1[2 * HID_DIM + 0] = 1.70;
-        W1[3 * HID_DIM + 0] = 1.45;
-        W1[4 * HID_DIM + 0] = 1.35;
-        W1[5 * HID_DIM + 0] = -2.40;
-        W1[6 * HID_DIM + 0] = 1.45;
-        W2[0] = 1.75;
+        // 1번 뉴런: 어두운 렌즈 홀 내부의 국소 반사점 & 360도 동심원 대칭 포착
+        W1[0 * HID_DIM + 0] = 1.15;  // 중심 밝기 (약한 반사점도 허용)
+        W1[1 * HID_DIM + 0] = 2.05;  // 중심 vs 2px 근접 대비
+        W1[2 * HID_DIM + 0] = 1.85;  // 중심 vs 5px 렌즈 구멍 대비
+        W1[3 * HID_DIM + 0] = 1.45;  // 렌즈 코팅 RGB 색채 편차
+        W1[4 * HID_DIM + 0] = 1.40;  // 시간축 반사 변화량
+        W1[5 * HID_DIM + 0] = -2.65; // 직선 경계선(Edge) 오탐 강력 감점
+        W1[6 * HID_DIM + 0] = 1.65;  // 360도 원형 대칭성
+        W2[0] = 1.80;
 
-        W1[7 * HID_DIM + 1] = 1.60;
-        W1[8 * HID_DIM + 1] = 1.35;
-        W1[9 * HID_DIM + 1] = -1.60;
-        W2[1] = 1.40;
+        // 2번 뉴런: 어두운 렌즈 하우징(Dark-Pit) 속 작은 빛망울 특화
+        W1[7 * HID_DIM + 1] = 1.85;  // 외곽 암부 하우징 점수
+        W1[8 * HID_DIM + 1] = 1.35;  // 청록/보라 코팅 반사
+        W1[9 * HID_DIM + 1] = -1.70; // 넓은 조명/모니터 과포화 면적 감점
+        W2[1] = 1.45;
       }
 
       function saveLocal() {
@@ -555,15 +557,15 @@
       const sx = Math.max(1, Math.min(sw - 2, Math.floor(origX * 0.5)));
       const sy = Math.max(1, Math.min(sh - 2, Math.floor(origY * 0.5)));
       const idx = sy * sw + sx;
-      if (!currGray || idx >= currGray.length) return 28;
+      if (!currGray || idx >= currGray.length) return 24;
       const nowVal = currGray[idx];
       if (!isConstantTorchMode && offBaseline && idx < offBaseline.length) {
-        return Math.max(15, nowVal - offBaseline[idx]);
+        return Math.max(12, nowVal - offBaseline[idx]);
       }
       if (temporalAvg && idx < temporalAvg.length) {
-        return Math.max(15, nowVal - temporalAvg[idx]);
+        return Math.max(12, nowVal - temporalAvg[idx]);
       }
-      return 28;
+      return 24;
     }
 
     canvas.addEventListener('pointerdown', (e) => {
@@ -951,11 +953,11 @@
           : '플리커 + AI 검출 작동 중... 의심 부위를 노란 박스 안에 비추세요.';
         const flickerTick = async () => {
           if (!isRunning || !track || flashMode !== 'flicker') return;
-          const intervalMs = Math.max(40, Number(intervalInput.value));
+          const intervalMs = Math.max(80, Number(intervalInput.value));
           await setTorchState(!torchOn, 1.0);
           if (isRunning && flashMode === 'flicker') strobeTimer = setTimeout(flickerTick, intervalMs);
         };
-        strobeTimer = setTimeout(flickerTick, 50);
+        strobeTimer = setTimeout(flickerTick, 60);
         return;
       }
 
@@ -975,14 +977,14 @@
           : '점진 펄스(Android) + AI 검출 작동 중... 의심 부위를 비추세요.';
         const androidRampTick = async () => {
           if (!isRunning || !track || flashMode !== 'ramp' || isIOS) return;
-          const stepMs = Math.max(40, Number(intervalInput.value));
+          const stepMs = Math.max(80, Number(intervalInput.value));
           const level = waveLevels.at(pulseStep);
           pulseStep = (pulseStep + 1) % waveLevels.length;
           await setTorchState(true, level);
           if (isRunning && flashMode === 'ramp') strobeTimer = setTimeout(androidRampTick, stepMs);
         };
         setTorchState(true, 0.25).then(() => {
-          if (isRunning && flashMode === 'ramp') strobeTimer = setTimeout(androidRampTick, Math.max(40, Number(intervalInput.value)));
+          if (isRunning && flashMode === 'ramp') strobeTimer = setTimeout(androidRampTick, Math.max(80, Number(intervalInput.value)));
         });
       }
     }
@@ -1202,20 +1204,20 @@
 
       const feat = new Float32Array(16);
       feat[0] = coreLum / 255;
-      feat[1] = Math.max(0, (coreLum - r2Lum) / 140);
-      feat[2] = Math.max(0, (coreLum - r5Lum) / 160);
-      feat[3] = Math.min(1, chromaMax / 65);
-      feat[4] = Math.min(1, spikeVal / 90);
+      feat[1] = Math.max(0, (coreLum - r2Lum) / 130);
+      feat[2] = Math.max(0, (coreLum - r5Lum) / 150);
+      feat[3] = Math.min(1, chromaMax / 60);
+      feat[4] = Math.min(1, spikeVal / 80);
       feat[5] = oppositeBrightScore;
       feat[6] = symmetry;
       feat[7] = Math.max(0, (110 - r9Lum) / 110);
-      feat[8] = Math.min(1, (bluePurpleRatio / Math.max(1, r2Count)) / 35);
+      feat[8] = Math.min(1, (bluePurpleRatio / Math.max(1, r2Count)) / 30);
       feat[9] = satCount / Math.max(1, coreCount);
-      feat[10] = Math.max(0, (r2Lum - r5Lum) / 100);
-      feat[11] = Math.max(0, (r5Lum - r9Lum) / 80);
-      feat[12] = coreLum > 120 ? 1.0 : 0.0;
-      feat[13] = r5Lum < 95 ? 1.0 : 0.0;
-      feat[14] = chromaMax > 15 ? 1.0 : 0.0;
+      feat[10] = Math.max(0, (r2Lum - r5Lum) / 90);
+      feat[11] = Math.max(0, (r5Lum - r9Lum) / 75);
+      feat[12] = coreLum > 65 ? 1.0 : 0.0;
+      feat[13] = r5Lum < 85 ? 1.0 : 0.0;
+      feat[14] = chromaMax > 12 ? 1.0 : 0.0;
       feat[15] = 1.0;
       return feat;
     }
@@ -1262,7 +1264,7 @@
       const fullGuide = getGuideRect(vw, vh);
       const elapsed = now - torchChangeTime;
 
-      if (!isConstantTorchMode && !torchOn && elapsed > 30) {
+      if (!isConstantTorchMode && !torchOn && elapsed > 35) {
         if (!offBaseline || offBaseline.length !== pixelCount) offBaseline = new Uint8Array(pixelCount);
         offBaseline.set(currGray);
       }
@@ -1272,7 +1274,7 @@
       const startY = Math.max(8, Math.floor(fullGuide.by * scale));
       const endY = Math.min(sh - 8, Math.floor((fullGuide.by + fullGuide.boxH) * scale));
 
-      const canDetect = isConstantTorchMode || (torchOn && elapsed > 28) || !torchSupported;
+      const canDetect = isConstantTorchMode || (torchOn && elapsed > 35) || !torchSupported;
 
       if (canDetect) {
         const rawProposals = new Array();
@@ -1282,28 +1284,37 @@
           for (let x = startX; x < endX; x++) {
             const idx = rowOffset + x;
             const center = currGray[idx];
-            if (center < 105) continue;
+            // 어두운 웹캠/핀홀 렌즈 안쪽의 약한 반사점(62 이상)까지 포착
+            if (center < 62) continue;
+
+            // 상하 대비(vDiff)와 좌우 대비(hDiff) 모두 충족해야 통과 -> 가로/세로 직선 벽면·베젤 경계 오탐 원천 차단
+            const vAvg = (currGray[u3 + x] + currGray[d3 + x]) * 0.5;
+            const hAvg = (currGray[rowOffset + (x - 3)] + currGray[rowOffset + (x + 3)]) * 0.5;
+            const vDiff = center - vAvg;
+            const hDiff = center - hAvg;
+            if (vDiff < 12 || hDiff < 12) continue;
+
+            const ringAvg = (vAvg + hAvg) * 0.5;
+            // 주변 링이 어두운 렌즈 구멍(80 이하)이면 약한 반사점도 허용, 밝은 배경이면 더 엄격하게 요구
+            if (ringAvg > 80 && center < 115) continue;
 
             let spike = 0;
             if (!isConstantTorchMode && offBaseline && offBaseline.length === pixelCount) {
               const basePrevMax = getLocalPrevMax(offBaseline, sw, x, y, 5);
               if (basePrevMax > 85) continue;
               spike = center - basePrevMax;
-              if (spike < 16) continue;
+              if (spike < 13) continue;
             } else {
               const tempPrevMax = getLocalPrevMax(temporalAvg, sw, x, y, 5);
-              if (tempPrevMax > 105) continue;
+              if (tempPrevMax > 100) continue;
               spike = center - tempPrevMax;
-              if (spike < 18) continue;
+              if (spike < 14) continue;
             }
-
-            const nearAvg = (currGray[u3 + x] + currGray[d3 + x] + currGray[rowOffset + (x - 3)] + currGray[rowOffset + (x + 3)]) / 4;
-            if (center - nearAvg < 16) continue;
 
             rawProposals.push({
               x: Math.round(x / scale),
               y: Math.round(y / scale),
-              score: center + spike * 1.5,
+              score: (vDiff + hDiff) + spike * 1.6,
               spike: spike
             });
           }
@@ -1347,7 +1358,7 @@
         temporalAvg[k] = (temporalAvg[k] * 6 + currGray[k] * 2) >> 3;
       }
 
-      const holdMs = isConstantTorchMode ? 200 : Math.max(250, Number(intervalInput.value) * 2 + 80);
+      const holdMs = isConstantTorchMode ? 220 : Math.max(320, Number(intervalInput.value) * 2 + 100);
       const activeTargets = (lastTargets.length > 0 && now - lastDetectTime < holdMs) ? lastTargets : new Array();
       drawOverlay(vw, vh, fullGuide, activeTargets);
 
