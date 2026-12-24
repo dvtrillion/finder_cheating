@@ -3,7 +3,7 @@
 <head>
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no, viewport-fit=cover" />
-  <title>AI 불법 초소형 카메라 검출기 v.1.1.7</title>
+  <title>AI 불법 초소형 카메라 검출기 v.1.1.8</title>
   <style>
     * { box-sizing: border-box; -webkit-tap-highlight-color: transparent; }
     body { margin: 0; background: #000; color: #fff; font-family: -apple-system, BlinkMacSystemFont, sans-serif; overflow: hidden; width: 100vw; height: 100dvh; }
@@ -46,10 +46,7 @@
       display: inline-flex; align-items: center; gap: 6px; white-space: nowrap;
       animation: aiGlowPulse 1.8s infinite ease-in-out;
     }
-    .ai-dot {
-      width: 7px; height: 7px; border-radius: 50%; background: #22c55e;
-      box-shadow: 0 0 8px #22c55e;
-    }
+    .ai-dot { width: 7px; height: 7px; border-radius: 50%; background: #22c55e; box-shadow: 0 0 8px #22c55e; }
     @keyframes aiGlowPulse {
       0%, 100% { opacity: 0.72; box-shadow: 0 0 4px rgba(34, 197, 94, 0.25); }
       50% { opacity: 1; box-shadow: 0 0 12px rgba(34, 197, 94, 0.65); }
@@ -124,40 +121,44 @@
     #status { font-size: 12.5px; line-height: 1.35; color: #ffd60a; margin-top: 10px; padding-top: 8px; border-top: 1px solid rgba(255, 255, 255, 0.12); }
     #adminModal {
       position: fixed; inset: 0; background: rgba(0, 0, 0, 0.82); backdrop-filter: blur(8px);
-      z-index: 30; display: none; align-items: center; justify-content: center; padding: 16px;
+      z-index: 30; display: none; align-items: center; justify-content: center; padding: 14px;
     }
     #adminModal.open { display: flex; }
     .modal-card {
       background: #18181b; border: 1px solid rgba(255, 255, 255, 0.18); border-radius: 18px;
-      width: 100%; max-width: 420px; max-height: 82dvh; display: flex; flex-direction: column; padding: 16px;
+      width: 100%; max-width: 440px; max-height: 84dvh; display: flex; flex-direction: column; padding: 14px;
     }
-    .modal-title { display: flex; justify-content: space-between; align-items: center; font-size: 16px; font-weight: 800; margin-bottom: 10px; color: #38bdf8; }
+    .modal-title { display: flex; justify-content: space-between; align-items: center; font-size: 16px; font-weight: 800; margin-bottom: 8px; color: #38bdf8; }
     .modal-close { background: #3f3f46; border: none; color: #fff; border-radius: 8px; padding: 6px 10px; font-weight: 700; cursor: pointer; }
     #pendingList { overflow-y: auto; flex: 1; display: flex; flex-direction: column; gap: 8px; margin: 8px 0; padding-right: 4px; }
     .pending-item {
       background: rgba(255, 255, 255, 0.06); border: 1px solid rgba(255, 255, 255, 0.12);
-      border-radius: 10px; padding: 10px;
-      display: flex; justify-content: space-between; align-items: center; font-size: 12px; gap: 8px;
+      border-radius: 12px; padding: 9px;
+      display: flex; align-items: center; font-size: 11.5px; gap: 9px;
     }
-    /* 일반 사용자가 보낸 데이터 시각적 구별 강조 */
     .pending-item.user-submitted {
       background: rgba(168, 85, 247, 0.16);
       border: 1px solid rgba(192, 132, 252, 0.55);
     }
+    .thumb-box {
+      width: 58px; height: 58px; border-radius: 8px; overflow: hidden; flex-shrink: 0;
+      background: #09090b; border: 1px solid rgba(255, 255, 255, 0.25);
+      display: flex; align-items: center; justify-content: center; color: #71717a; font-size: 10px;
+    }
+    .thumb-box img { width: 100%; height: 100%; object-fit: cover; display: block; }
     .source-badge-user {
       display: inline-block; background: #9333ea; color: #ffffff;
-      font-size: 10.5px; font-weight: 800; padding: 2px 6px; border-radius: 5px; margin-right: 4px;
+      font-size: 10px; font-weight: 800; padding: 2px 5px; border-radius: 4px; margin-right: 4px;
     }
     .source-badge-admin {
       display: inline-block; background: #0284c7; color: #ffffff;
-      font-size: 10.5px; font-weight: 800; padding: 2px 6px; border-radius: 5px; margin-right: 4px;
+      font-size: 10px; font-weight: 800; padding: 2px 5px; border-radius: 4px; margin-right: 4px;
     }
-    .pending-info { text-align: left; line-height: 1.45; }
-    .tag-pos { color: #38bdf8; font-weight: 800; }
-    .tag-neg { color: #fbbf24; font-weight: 800; }
-    .pending-actions { display: flex; gap: 5px; }
-    .pending-actions button { border: none; border-radius: 6px; padding: 7px 9px; font-size: 11px; font-weight: 700; color: #fff; cursor: pointer; }
-    .btn-approve { background: #16a34a; }
+    .pending-info { flex: 1; text-align: left; line-height: 1.4; min-width: 0; }
+    .pending-actions { display: flex; flex-direction: column; gap: 4px; flex-shrink: 0; }
+    .pending-actions button { border: none; border-radius: 6px; padding: 5px 8px; font-size: 11px; font-weight: 700; color: #fff; cursor: pointer; white-space: nowrap; }
+    .btn-approve-pos { background: #0284c7; }
+    .btn-approve-neg { background: #d97706; }
     .btn-reject { background: #dc2626; }
     .modal-footer { display: flex; gap: 8px; margin-top: 8px; }
     .modal-footer button { flex: 1; border: none; border-radius: 10px; padding: 11px; font-size: 13px; font-weight: 700; color: #fff; cursor: pointer; }
@@ -170,9 +171,8 @@
     <video id="video" playsinline autoplay muted></video>
     <canvas id="overlay"></canvas>
 
-    <!-- 좌측 상단: 버전 배지 + 바로 아래 방문자 눈 아이콘 카운터 -->
     <div id="leftTopStack">
-      <div id="versionBadge">v.1.1.7</div>
+      <div id="versionBadge">v.1.1.8</div>
       <div id="visitorBadge" title="누적 방문자 수">
         <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round">
           <path d="M1 12s4-7 11-7 11 7 11 7-4 7-11 7-11-7-11-7z"/>
@@ -182,7 +182,6 @@
       </div>
     </div>
 
-    <!-- 상단 중앙: 현재 시간 + 바로 아래 AI 모델 학습중 녹색 점등 배지 -->
     <div id="centerTopStack">
       <div id="clockOverlay">2026-00-00 00:00:00</div>
       <div id="aiLearningBadge">
@@ -240,21 +239,21 @@
   <div id="adminModal">
     <div class="modal-card">
       <div class="modal-title">
-        <span>관리자 검토 모드 (대기함)</span>
+        <span>관리자 검토 모드 (확대 썸네일)</span>
         <button id="closeModalBtn" class="modal-close" type="button">닫기</button>
       </div>
-      <div style="font-size:12px; color:#a1a1aa; text-align:left;">
-        일반 사용자 제보는 <span style="color:#c084fc; font-weight:800;">보라색 카드</span>로 구별 표시됩니다.
+      <div style="font-size:11.5px; color:#a1a1aa; text-align:left;">
+        64×64 확대 사진을 보고 <span style="color:#38bdf8; font-weight:800;">[렌즈 승인]</span> 또는 <span style="color:#fbbf24; font-weight:800;">[오탐 승인]</span>을 선택하세요.
       </div>
       <div id="pendingList"></div>
       <div class="modal-footer">
-        <button id="approveAllBtn" type="button">전체 승인 및 학습/배포</button>
+        <button id="approveAllBtn" type="button">전체 렌즈 승인/배포</button>
         <button id="resetModelBtn" type="button">모델 초기화</button>
       </div>
     </div>
   </div>
   <script>
-    const APP_VERSION = 'v.1.1.7';
+    const APP_VERSION = 'v.1.1.8';
     const FIREBASE_DB_URL = 'https://ai-cheating-detect-default-rtdb.firebaseio.com/';
     const ADMIN_PASSCODE = '0000';
     const isIOS = /iPad|iPhone|iPod/.test(navigator.userAgent) || (navigator.platform === 'MacIntel' && navigator.maxTouchPoints > 1);
@@ -331,7 +330,6 @@
         }
         return sigmoid(out);
       }
-      // 방문자 수 실시간 동기화 및 카운팅 (하루 1회 증가)
       async function trackAndFetchVisitors() {
         const cleanUrl = FIREBASE_DB_URL.replace(/\/$/, '');
         const todayKey = 'lens_ai_visited_' + new Date().toISOString().slice(0, 10);
@@ -357,7 +355,7 @@
         }
       }
 
-      async function submitToPendingQueue(featArray, isPositive, senderRole = 'user') {
+      async function submitToPendingQueue(featArray, isPositive, senderRole = 'user', thumbDataUrl = '') {
         const cleanUrl = FIREBASE_DB_URL.replace(/\/$/, '');
         try {
           await fetch(cleanUrl + '/pending_samples.json', {
@@ -366,6 +364,7 @@
             body: JSON.stringify({
               type: isPositive ? 'pos' : 'neg',
               sender: senderRole,
+              thumb: thumbDataUrl || '',
               f: featArray.map(v => Number(v.toFixed(4))),
               os: isIOS ? 'ios' : 'android',
               t: Date.now()
@@ -424,6 +423,7 @@
                   id: key,
                   type: item.type,
                   sender: item.sender || 'user',
+                  thumb: item.thumb || '',
                   f: item.f,
                   os: item.os || 'unknown',
                   t: item.t || 0
@@ -509,6 +509,9 @@
     const patchCanvas = document.createElement('canvas');
     patchCanvas.width = 24; patchCanvas.height = 24;
     const patchCtx = patchCanvas.getContext('2d', { willReadFrequently: true });
+    const thumbCanvas = document.createElement('canvas');
+    thumbCanvas.width = 64; thumbCanvas.height = 64;
+    const thumbCtx = thumbCanvas.getContext('2d');
     const recCanvas = document.createElement('canvas');
     const recCtx = recCanvas.getContext('2d');
 
@@ -555,7 +558,29 @@
     let pulseStep = 0, touchStartY = 0, isConstantTorchMode = false;
     let manualPin = null;
 
-    // 방문자 수 불러오기 및 표시
+    // 의심 타겟 중심 주변 64x64 픽셀 확대 썸네일 캡처 (초경량 JPEG 약 1.5KB)
+    function captureTargetThumbnail(origX, origY) {
+      try {
+        const vw = video.videoWidth || 1280;
+        const vh = video.videoHeight || 720;
+        const cropSize = 64;
+        const sx = Math.max(0, Math.min(vw - cropSize, Math.round(origX - cropSize / 2)));
+        const sy = Math.max(0, Math.min(vh - cropSize, Math.round(origY - cropSize / 2)));
+        thumbCtx.drawImage(video, sx, sy, cropSize, cropSize, 0, 0, 64, 64);
+
+        // 검토 시 정중앙 반사 지점을 쉽게 식별할 수 있도록 외곽 링만 얇게 표시
+        thumbCtx.strokeStyle = 'rgba(56, 189, 248, 0.85)';
+        thumbCtx.lineWidth = 1.5;
+        thumbCtx.beginPath();
+        thumbCtx.arc(32, 32, 10, 0, Math.PI * 2);
+        thumbCtx.stroke();
+
+        return thumbCanvas.toDataURL('image/jpeg', 0.65);
+      } catch (e) {
+        return '';
+      }
+    }
+
     LensMicroAI.trackAndFetchVisitors().then((count) => {
       if (typeof count === 'number') {
         currentVisitorCount = count;
@@ -583,7 +608,7 @@
         reviewModeBox.style.display = 'block';
         manualPin = null;
         LensMicroAI.fetchPendingQueue().then(() => updateAiStatUI());
-        statusEl.textContent = '[검토 모드] 아래 버튼을 눌러 대기 중인 샘플을 검토/승인하세요.';
+        statusEl.textContent = '[검토 모드] 아래 버튼을 눌러 확대 썸네일을 검토/승인하세요.';
       }
     }
 
@@ -758,30 +783,50 @@
         const div = document.createElement('div');
         div.className = 'pending-item' + (isUserData ? ' user-submitted' : '');
 
+        // 64x64 확대 썸네일 영역
+        const thumbDiv = document.createElement('div');
+        thumbDiv.className = 'thumb-box';
+        if (item.thumb && item.thumb.startsWith('data:image')) {
+          const img = document.createElement('img');
+          img.src = item.thumb;
+          img.alt = '타겟 썸네일';
+          thumbDiv.appendChild(img);
+        } else {
+          thumbDiv.textContent = '이미지없음';
+        }
+
         const coreLum = Math.round(item.f[0] * 255);
         const contrast = Math.round(item.f[1] * 140);
         const chroma = Math.round(item.f[3] * 65);
-        const edgeRisk = Math.round(item.f[5] * 100);
         const senderHtml = isUserData
           ? '<span class="source-badge-user">일반 사용자</span>'
           : '<span class="source-badge-admin">관리자</span>';
-        const typeHtml = item.type === 'pos'
-          ? '<span class="tag-pos">[렌즈 후보]</span>'
-          : '<span class="tag-neg">[오탐 후보]</span>';
 
         const infoDiv = document.createElement('div');
         infoDiv.className = 'pending-info';
-        infoDiv.innerHTML = senderHtml + typeHtml + ' (' + item.os + ')<br>' +
-          '중심밝기:' + coreLum + ' | 대비:' + contrast + ' | 코팅색:' + chroma + ' | 경계위험:' + edgeRisk + '%';
+        infoDiv.innerHTML = senderHtml + '<b>(' + item.os + ')</b><br>' +
+          '밝기:' + coreLum + ' | 대비:' + contrast + '<br>' +
+          '코팅색:' + chroma;
 
         const actDiv = document.createElement('div');
         actDiv.className = 'pending-actions';
 
-        const appBtn = document.createElement('button');
-        appBtn.className = 'btn-approve';
-        appBtn.textContent = '승인';
-        appBtn.onclick = async () => {
-          LensMicroAI.addApprovedSample(item.f, item.type === 'pos');
+        const posAppBtn = document.createElement('button');
+        posAppBtn.className = 'btn-approve-pos';
+        posAppBtn.textContent = '렌즈 승인';
+        posAppBtn.onclick = async () => {
+          LensMicroAI.addApprovedSample(item.f, true);
+          await LensMicroAI.removePendingItem(item.id);
+          LensMicroAI.train(75, 0.09);
+          await LensMicroAI.publishApprovedModel();
+          renderPendingModal();
+        };
+
+        const negAppBtn = document.createElement('button');
+        negAppBtn.className = 'btn-approve-neg';
+        negAppBtn.textContent = '오탐 승인';
+        negAppBtn.onclick = async () => {
+          LensMicroAI.addApprovedSample(item.f, false);
           await LensMicroAI.removePendingItem(item.id);
           LensMicroAI.train(75, 0.09);
           await LensMicroAI.publishApprovedModel();
@@ -796,8 +841,11 @@
           renderPendingModal();
         };
 
-        actDiv.appendChild(appBtn);
+        actDiv.appendChild(posAppBtn);
+        actDiv.appendChild(negAppBtn);
         actDiv.appendChild(rejBtn);
+
+        div.appendChild(thumbDiv);
         div.appendChild(infoDiv);
         div.appendChild(actDiv);
         pendingListEl.appendChild(div);
@@ -811,7 +859,7 @@
       const list = LensMicroAI.getPendingList().slice();
       if (list.length === 0) return;
       for (const item of list) {
-        LensMicroAI.addApprovedSample(item.f, item.type === 'pos');
+        LensMicroAI.addApprovedSample(item.f, true);
         await LensMicroAI.removePendingItem(item.id);
       }
       LensMicroAI.train(75, 0.09);
@@ -1202,7 +1250,6 @@
       recCtx.fillStyle = '#34c759'; recCtx.textAlign = 'center'; recCtx.textBaseline = 'middle';
       recCtx.fillText(APP_VERSION, leftX + verW / 2, topY + verH / 2);
 
-      // 녹화 화면에도 버전 아래 방문자 수 표시
       const visText = '👁 ' + currentVisitorCount.toLocaleString('ko-KR');
       const visFont = Math.max(12, Math.round(vw * 0.024));
       recCtx.font = '700 ' + visFont + 'px -apple-system, sans-serif';
@@ -1222,7 +1269,6 @@
       recCtx.fillStyle = '#f4f4f5';
       recCtx.fillText(clockText, vw / 2, topY + clockH / 2);
 
-      // 녹화 화면에도 시계 아래 "AI 모델 학습중" 녹색 배지 표시
       const aiText = '● AI 모델 학습중';
       const aiFont = Math.max(12, Math.round(vw * 0.024));
       recCtx.font = '800 ' + aiFont + 'px -apple-system, sans-serif';
@@ -1477,9 +1523,13 @@
           lastTargets = aiDetected.slice(0, 3);
           lastDetectTime = now;
 
-          if (!isAdminMode && (now - lastAutoSubmitTime > 8000) && collectedItems.length > 0) {
+          // 일반 사용자 모드일 때 64x64 확대 썸네일을 캡처해 함께 대기함으로 전송
+          if (!isAdminMode && (now - lastAutoSubmitTime > 8000)) {
             lastAutoSubmitTime = now;
-            LensMicroAI.submitToPendingQueue(collectedItems.at(0).feat, true, 'user');
+            const best = lastTargets.at(0);
+            const bestFeat = extractPatchFeatures(best.x, best.y, 24);
+            const thumbUrl = captureTargetThumbnail(best.x, best.y);
+            LensMicroAI.submitToPendingQueue(bestFeat, true, 'user', thumbUrl);
           }
         }
       }
