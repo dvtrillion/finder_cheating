@@ -3,7 +3,7 @@
 <head>
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no, viewport-fit=cover" />
-  <title>AI 스마트 안경 실시간 검출기 v.1.0.3</title>
+  <title>AI 스마트 안경 실시간 검출기 v.1.0.4</title>
   <style>
     * { box-sizing: border-box; -webkit-tap-highlight-color: transparent; }
     body { margin: 0; background: #000; color: #fff; font-family: -apple-system, BlinkMacSystemFont, sans-serif; overflow: hidden; width: 100vw; height: 100dvh; }
@@ -39,6 +39,7 @@
       70% { box-shadow: 0 0 0 12px rgba(255, 59, 48, 0); }
       100% { box-shadow: 0 0 0 0 rgba(255, 59, 48, 0); }
     }
+
     #ui {
       position: absolute; bottom: max(12px, env(safe-area-inset-bottom)); left: 50%; transform: translateX(-50%);
       background: rgba(15, 15, 18, 0.88); backdrop-filter: blur(10px); -webkit-backdrop-filter: blur(10px);
@@ -71,7 +72,7 @@
   <div id="container">
     <video id="video" playsinline autoplay muted></video>
     <canvas id="overlay"></canvas>
-    <div id="versionBadge">v.1.0.3</div>
+    <div id="versionBadge">v.1.0.4</div>
     <div id="clockOverlay">2026-00-00 00:00:00</div>
     <button id="recBtn" type="button">
       <svg viewBox="0 0 24 24" width="24" height="24" fill="currentColor">
@@ -103,8 +104,9 @@
       </div>
     </div>
   </div>
+
   <script>
-    const APP_VERSION = 'v.1.0.3';
+    const APP_VERSION = 'v.1.0.4';
     const isIOS = /iPad|iPhone|iPod/.test(navigator.userAgent) || (navigator.platform === 'MacIntel' && navigator.maxTouchPoints > 1);
 
     const video = document.getElementById('video');
@@ -133,8 +135,9 @@
     let mediaRecorder = null, recordedChunks = new Array();
     let recStartTime = 0, recElapsedText = '00:00', flashMode = 'ramp';
     let stream = null, track = null, torchOn = false, torchSupported = false, torchChangeTime = 0;
-    let strobeTimer = null, animFrameId = null, offBaseline = null, currGray = null, currChroma = null;
-    let lastTargets = new Array(), lastDetectTime = 0, lastProcessTime = 0;
+    let strobeTimer = null, animFrameId = null;
+    let offBaseline = null, temporalAvg = null, currGray = null, currChroma = null;
+    let trackedTargets = new Array(), lastProcessTime = 0;
     let pulseStep = 0, touchStartY = 0, isConstantTorchMode = false;
 
     function pad2(n) { return String(n).padStart(2, '0'); }
@@ -198,6 +201,7 @@
       if (!isRunning) { statusEl.textContent = '먼저 [카메라 시작] 버튼을 눌러주세요.'; return; }
       if (isRecording) stopRecording(); else startRecording();
     };
+
     function fallbackDownload(blob, fileName) {
       const url = URL.createObjectURL(blob);
       const a = document.createElement('a');
@@ -287,6 +291,7 @@
       }
       return initialStream;
     }
+
     async function startCamera() {
       try {
         stream = await getRearCameraWithTorch();
@@ -297,7 +302,7 @@
         torchSupported = Boolean(caps.torch);
 
         isRunning = true;
-        offBaseline = null;
+        offBaseline = null; temporalAvg = null; trackedTargets = new Array();
         toggleBtn.textContent = '카메라 멈춤'; toggleBtn.classList.add('running');
 
         await new Promise(r => setTimeout(r, 200));
@@ -319,7 +324,8 @@
       if (animFrameId) { cancelAnimationFrame(animFrameId); animFrameId = null; }
       if (track) { try { track.applyConstraints({ advanced: new Array({ torch: false }) }); } catch (e) {} track.stop(); track = null; }
       if (stream) { stream.getTracks().forEach(t => t.stop()); stream = null; }
-      video.srcObject = null; torchOn = false; offBaseline = null; currGray = null; currChroma = null; lastTargets = new Array();
+      video.srcObject = null; torchOn = false; offBaseline = null; temporalAvg = null;
+      currGray = null; currChroma = null; trackedTargets = new Array();
       ctx.clearRect(0, 0, canvas.width, canvas.height);
       toggleBtn.textContent = '카메라 시작'; toggleBtn.classList.remove('running');
       statusEl.textContent = '카메라가 정지되었습니다.';
@@ -390,12 +396,12 @@
         isConstantTorchMode = true;
         offBaseline = null;
         setTorchState(true, 1.0);
-        statusEl.textContent = '점진 펄스(iOS): 플래시 상시 점등 상태로 렌즈 반사를 추적합니다.';
+        statusEl.textContent = '점진 펄스(iOS): 정면 급상승 반사 포착 후 지속 추적합니다.';
       } else {
         isConstantTorchMode = true;
         offBaseline = null;
         const waveLevels = new Array(0.25, 0.45, 0.7, 1.0, 0.7, 0.45);
-        statusEl.textContent = '점진 펄스(Android): 상시 점등 상태로 플래시 강도를 조절합니다.';
+        statusEl.textContent = '점진 펄스(Android): 플래시 강도를 조절하며 급상승 반사를 추적합니다.';
 
         const androidRampTick = async () => {
           if (!isRunning || !track || flashMode !== 'ramp' || isIOS) return;
@@ -416,6 +422,7 @@
         });
       }
     }
+
     function getGuideRect(vw, vh) {
       const screenW = window.innerWidth || vw;
       const screenH = window.innerHeight || vh;
@@ -538,6 +545,7 @@
       }
       recCtx.restore();
     }
+
     function evaluateLensPoint(gray, sw, x, y, r, center) {
       const up = (y - r) * sw, dn = (y + r) * sw, row = y * sw;
       const n1 = gray[up + x], n2 = gray[dn + x];
@@ -546,7 +554,6 @@
       const n7 = gray[dn + (x - r)], n8 = gray[dn + (x + r)];
 
       const avgNear = (n1 + n2 + n3 + n4 + n5 + n6 + n7 + n8) / 8;
-      // 주변이 어두울수록(특히 어두운 안경테 속 렌즈) 대비 비율이 크게 올라감
       if (avgNear > 125) return 0;
 
       const drop = center - avgNear;
@@ -580,7 +587,7 @@
       const scale = 0.5, sw = Math.floor(vw * scale), sh = Math.floor(vh * scale);
       if (offCanvas.width !== sw || offCanvas.height !== sh) {
         offCanvas.width = sw; offCanvas.height = sh;
-        offBaseline = null;
+        offBaseline = null; temporalAvg = null;
         currGray = new Uint8Array(sw * sh);
         currChroma = new Uint8Array(sw * sh);
       }
@@ -591,7 +598,6 @@
       if (!currGray || currGray.length !== pixelCount) currGray = new Uint8Array(pixelCount);
       if (!currChroma || currChroma.length !== pixelCount) currChroma = new Uint8Array(pixelCount);
 
-      // 밝기(Gray)와 렌즈 코팅 반사 특유의 RGB 색채 편차(Chroma) 동시 추출
       for (let i = 0, j = 0; j < pixelCount; i += 4, j++) {
         const r = data[i], g = data[i + 1], b = data[i + 2];
         currGray[j] = (r + g + b) / 3;
@@ -600,28 +606,24 @@
         currChroma[j] = maxC - minC;
       }
 
+      // 시간축 이동 평균 초기화 (상시 밝은 일반 조명/반사를 걸러내기 위한 기준)
+      if (!temporalAvg || temporalAvg.length !== pixelCount) {
+        temporalAvg = new Uint8Array(pixelCount);
+        temporalAvg.set(currGray);
+      }
+
       const fullGuide = getGuideRect(vw, vh);
       const elapsed = now - torchChangeTime;
 
-      if (!isConstantTorchMode) {
-        if (!torchOn && elapsed > 38) {
-          if (!offBaseline || offBaseline.length !== pixelCount) offBaseline = new Uint8Array(pixelCount);
-          offBaseline.set(currGray);
-        }
-      } else {
-        if (!offBaseline || offBaseline.length !== pixelCount) {
-          offBaseline = new Uint8Array(pixelCount);
-          offBaseline.set(currGray);
-        } else {
-          for (let k = 0; k < pixelCount; k += 4) {
-            offBaseline[k] = (offBaseline[k] * 7 + currGray[k]) >> 3;
-          }
-        }
+      if (!isConstantTorchMode && !torchOn && elapsed > 38) {
+        if (!offBaseline || offBaseline.length !== pixelCount) offBaseline = new Uint8Array(pixelCount);
+        offBaseline.set(currGray);
       }
 
       const canDetect = isConstantTorchMode || (torchOn && elapsed > 35) || !torchSupported;
-      if (canDetect && offBaseline && offBaseline.length === pixelCount) {
-        const candidates = new Array();
+      const newSpikes = new Array();
+
+      if (canDetect) {
         const minThreshold = Number(minConfInput.value);
         const startX = Math.max(8, Math.floor(fullGuide.bx * scale));
         const endX = Math.min(sw - 8, Math.floor((fullGuide.bx + fullGuide.boxW) * scale));
@@ -636,55 +638,95 @@
             const idx = rowOffset + x;
             const center = currGray[idx];
 
-            // 저노출(-2.6 EV)에서도 렌즈 반사를 잡기 위해 최소 밝기를 115로 하향
-            if (center < 115) continue;
+            // 1) 정면 일치 시 급격한 밝기 상승(Spike) 계산
+            const spike = center - temporalAvg[idx];
+            // 밝기 변동이 크지 않은 상시 밝은 곳(조명, 금속 반사)은 제외 (spike >= 40 필수)
+            if (center < 120 || spike < 40) continue;
 
-            const baseIdx = idx & ~3;
-            const diff = center - offBaseline[isConstantTorchMode ? baseIdx : idx];
-            if (!isConstantTorchMode && diff < 26) continue;
+            if (!isConstantTorchMode && offBaseline && offBaseline.length === pixelCount) {
+              if (center - offBaseline[idx] < 28) continue;
+            }
 
+            // 2) 주변 대비 점광원 검증
             const drop2 = evaluateLensPoint(currGray, sw, x, y, 2, center);
             const drop4 = evaluateLensPoint(currGray, sw, x, y, 4, center);
             const peakDrop = Math.max(drop2, drop4);
             if (peakDrop < 32) continue;
 
-            // 외곽 배경이 하얗게 날아간 일반 조명/피부 반사 제외
             const farAvg = (currGray[up6 + x] + currGray[dn6 + x] + currGray[rowOffset + (x - 6)] + currGray[rowOffset + (x + 6)]) / 4;
             if (farAvg > 135) continue;
 
-            // 렌즈 반사방지/IR 코팅 색채 편차 가산점 (중심 및 1px 인접 픽셀 확인)
             const chromaScore = Math.max(currChroma[idx], currChroma[idx - 1], currChroma[idx + 1]);
-            // 순백색 과포화(245 이상) 일반 금속 반사는 감점, 응집된 렌즈 반사는 가점
-            const saturationPenalty = (center > 246 && chromaScore < 12) ? 14 : 0;
-
             const rawScore =
-              Math.min(peakDrop / 85, 1) * 48 +
-              Math.min(chromaScore / 38, 1) * 24 +
-              Math.min(Math.max(diff, 15) / 65, 1) * 18 +
-              Math.min((center - 90) / 140, 1) * 10 -
-              saturationPenalty;
+              Math.min(spike / 80, 1) * 42 +
+              Math.min(peakDrop / 85, 1) * 36 +
+              Math.min(chromaScore / 38, 1) * 22;
 
             const confidence = Math.min(99, Math.max(0, Math.round(rawScore)));
             if (confidence >= minThreshold) {
-              candidates.push({ x: Math.round(x / scale), y: Math.round(y / scale), conf: confidence });
+              newSpikes.push({ x: Math.round(x / scale), y: Math.round(y / scale), conf: confidence });
             }
           }
         }
+      }
 
-        if (candidates.length > 0) {
-          candidates.sort((a, b) => b.conf - a.conf);
-          const filtered = new Array();
-          for (const c of candidates) {
-            if (!filtered.some(f => Math.hypot(f.x - c.x, f.y - c.y) < 35)) filtered.push(c);
-            if (filtered.length >= 3) break;
-          }
-          lastTargets = filtered;
-          lastDetectTime = now;
+      // 3) 급격히 밝아진 지점(Spike) 포착 시 추적 리스트에 등록 & 어두워져도 1.2초간 지속 추적
+      newSpikes.sort((a, b) => b.conf - a.conf);
+      const uniqueSpikes = new Array();
+      for (const s of newSpikes) {
+        if (!uniqueSpikes.some(u => Math.hypot(u.x - s.x, u.y - s.y) < 35)) uniqueSpikes.push(s);
+        if (uniqueSpikes.length >= 3) break;
+      }
+
+      for (const s of uniqueSpikes) {
+        const existing = trackedTargets.find(t => Math.hypot(t.x - s.x, t.y - s.y) < 55);
+        if (existing) {
+          existing.x = Math.round(existing.x * 0.4 + s.x * 0.6);
+          existing.y = Math.round(existing.y * 0.4 + s.y * 0.6);
+          existing.conf = Math.max(existing.conf, s.conf);
+          existing.lastSeen = now;
+        } else {
+          trackedTargets.push({ x: s.x, y: s.y, conf: s.conf, lastSeen: now });
         }
       }
 
-      const activeTargets = (lastTargets.length > 0 && now - lastDetectTime < 350) ? lastTargets : new Array();
-      drawOverlay(vw, vh, fullGuide, activeTargets);
+      // 어두워진 뒤에도 로컬 반사점 미세 이동을 따라가며 최대 1200ms 동안 유지
+      const nextTracked = new Array();
+      for (const t of trackedTargets) {
+        const age = now - t.lastSeen;
+        if (age > 1200) continue;
+
+        if (age > 0) {
+          // 어두워졌더라도 주변 반경(16px) 내 가장 대비가 큰 지점으로 좌표 보정 추적
+          const cx = Math.round(t.x * scale), cy = Math.round(t.y * scale);
+          let bestVal = 0, bestX = cx, bestY = cy;
+          const rSearch = 8;
+          for (let dy = -rSearch; dy <= rSearch; dy += 2) {
+            const py = cy + dy;
+            if (py < 4 || py >= sh - 4) continue;
+            for (let dx = -rSearch; dx <= rSearch; dx += 2) {
+              const px = cx + dx;
+              if (px < 4 || px >= sw - 4) continue;
+              const v = currGray[py * sw + px];
+              if (v > bestVal) { bestVal = v; bestX = px; bestY = py; }
+            }
+          }
+          if (bestVal > 65) {
+            t.x = Math.round(t.x * 0.6 + (bestX / scale) * 0.4);
+            t.y = Math.round(t.y * 0.6 + (bestY / scale) * 0.4);
+          }
+        }
+        nextTracked.push(t);
+      }
+      nextTracked.sort((a, b) => b.conf - a.conf);
+      trackedTargets = nextTracked.slice(0, 3);
+
+      // 현재 프레임을 시간축 이동평균(temporalAvg)에 천천히 반영 (급상승 스파이크 대비용)
+      for (let k = 0; k < pixelCount; k++) {
+        temporalAvg[k] = (temporalAvg[k] * 7 + currGray[k]) >> 3;
+      }
+
+      drawOverlay(vw, vh, fullGuide, trackedTargets);
 
       if (isRecording) {
         if (recCanvas.width !== vw || recCanvas.height !== vh) { recCanvas.width = vw; recCanvas.height = vh; }
@@ -696,3 +738,4 @@
   </script>
 </body>
 </html>
+
