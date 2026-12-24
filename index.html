@@ -3,7 +3,7 @@
 <head>
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no, viewport-fit=cover" />
-  <title>AI 불법 초소형 카메라 검출기 v.1.1.4</title>
+  <title>AI 불법 초소형 카메라 검출기 v.1.1.5</title>
   <style>
     * { box-sizing: border-box; -webkit-tap-highlight-color: transparent; }
     body { margin: 0; background: #000; color: #fff; font-family: -apple-system, BlinkMacSystemFont, sans-serif; overflow: hidden; width: 100vw; height: 100dvh; }
@@ -125,7 +125,7 @@
   <div id="container">
     <video id="video" playsinline autoplay muted></video>
     <canvas id="overlay"></canvas>
-    <div id="versionBadge">v.1.1.4</div>
+    <div id="versionBadge">v.1.1.5</div>
     <div id="clockOverlay">2026-00-00 00:00:00</div>
     <button id="adminEntryBtn" type="button">관리자 모드</button>
     <button id="recBtn" type="button">
@@ -143,12 +143,12 @@
       </div>
       <div id="collapsibleArea">
         <div class="row">
-          <span>카메라 노출(어둡게): <b id="expVal">-2.6 EV</b></span>
-          <input type="range" id="expSlider" min="-3" max="0" step="0.2" value="-2.6" />
+          <span>카메라 노출(어둡게): <b id="expVal">-2.4 EV</b></span>
+          <input type="range" id="expSlider" min="-3" max="0" step="0.2" value="-2.4" />
         </div>
         <div class="row">
-          <span>AI 검출 기준: <b id="confVal">65%</b></span>
-          <input type="range" id="minConf" min="45" max="95" value="65" />
+          <span>AI 검출 기준: <b id="confVal">62%</b></span>
+          <input type="range" id="minConf" min="45" max="95" value="62" />
         </div>
         <div class="row" id="intervalRow">
           <span id="intLabel">점진 펄스: <b id="intVal">자동 최적화</b></span>
@@ -193,46 +193,48 @@
     </div>
   </div>
   <script>
-    const APP_VERSION = 'v.1.1.4';
-    const FIREBASE_DB_URL = 'https://firebaseio.com';
+    const APP_VERSION = 'v.1.1.5';
+    const FIREBASE_DB_URL = 'https://ai-cheating-detect-default-rtdb.firebaseio.com';
     const ADMIN_PASSCODE = '0000';
 
     const isIOS = /iPad|iPhone|iPod/.test(navigator.userAgent) || (navigator.platform === 'MacIntel' && navigator.maxTouchPoints > 1);
 
     const LensMicroAI = (() => {
-      const STORAGE_KEY = 'lens_micro_ai_approved_v1';
-      const LEGACY_KEYS = new Array('lens_micro_ai_shared_v1', 'lens_micro_ai_v111', 'lens_micro_ai_v110');
+      // 이전 버전의 오염된 오탐 학습 데이터를 배제하기 위해 v2 키로 깨끗하게 시작
+      const STORAGE_KEY = 'lens_micro_ai_approved_v2';
       const IN_DIM = 16;
       const HID_DIM = 12;
 
       let W1 = new Float32Array(IN_DIM * HID_DIM);
       let b1 = new Float32Array(HID_DIM);
       let W2 = new Float32Array(HID_DIM);
-      let b2 = -0.35;
+      let b2 = -0.25;
 
       let posSamples = new Array();
       let negSamples = new Array();
       let pendingItems = new Array();
 
       function initDefaultWeights() {
-        for (let i = 0; i < W1.length; i++) W1[i] = ((i * 37) % 19 - 9) * 0.04;
+        for (let i = 0; i < W1.length; i++) W1[i] = ((i * 37) % 19 - 9) * 0.03;
         for (let h = 0; h < HID_DIM; h++) b1[h] = 0.05;
-        for (let h = 0; h < HID_DIM; h++) W2[h] = (h % 2 === 0 ? 0.35 : -0.25);
-        b2 = -0.35;
+        for (let h = 0; h < HID_DIM; h++) W2[h] = (h % 2 === 0 ? 0.30 : -0.20);
+        b2 = -0.25;
 
-        W1[0 * HID_DIM + 0] = 1.45;
-        W1[1 * HID_DIM + 0] = 1.85;
-        W1[2 * HID_DIM + 0] = 1.65;
-        W1[3 * HID_DIM + 0] = 1.30;
-        W1[4 * HID_DIM + 0] = 1.75;
-        W1[5 * HID_DIM + 0] = -2.20;
-        W1[6 * HID_DIM + 0] = 1.40;
-        W2[0] = 1.65;
+        // 1번 뉴런: 렌즈 반사 및 동심원 대비 포착
+        W1[0 * HID_DIM + 0] = 1.35;  // 중심 밝기
+        W1[1 * HID_DIM + 0] = 1.90;  // 근접 대비 (중심 - 2px링)
+        W1[2 * HID_DIM + 0] = 1.70;  // 외곽 대비 (중심 - 5px링)
+        W1[3 * HID_DIM + 0] = 1.45;  // 렌즈 코팅 RGB 색채 편차
+        W1[4 * HID_DIM + 0] = 1.35;  // 반사 변화량
+        W1[5 * HID_DIM + 0] = -2.40; // 직선 경계선(Edge) 오탐 강력 감점
+        W1[6 * HID_DIM + 0] = 1.45;  // 360도 원형 대칭성
+        W2[0] = 1.75;
 
-        W1[7 * HID_DIM + 1] = 1.50;
-        W1[8 * HID_DIM + 1] = 1.25;
-        W1[9 * HID_DIM + 1] = -1.80;
-        W2[1] = 1.35;
+        // 2번 뉴런: 어두운 렌즈 하우징 + 코팅 반사 보조
+        W1[7 * HID_DIM + 1] = 1.60;  // 주변 암부 하우징
+        W1[8 * HID_DIM + 1] = 1.35;  // 청록/보라 코팅 반사
+        W1[9 * HID_DIM + 1] = -1.60; // 넓은 모니터/조명 과포화 면적 감점
+        W2[1] = 1.40;
       }
 
       function saveLocal() {
@@ -248,13 +250,7 @@
       function loadLocal() {
         initDefaultWeights();
         try {
-          let raw = localStorage.getItem(STORAGE_KEY);
-          if (!raw) {
-            for (const oldKey of LEGACY_KEYS) {
-              const oldRaw = localStorage.getItem(oldKey);
-              if (oldRaw) { raw = oldRaw; break; }
-            }
-          }
+          const raw = localStorage.getItem(STORAGE_KEY);
           if (!raw) return;
           const p = JSON.parse(raw);
           if (p.W1 && p.W1.length === W1.length) W1 = new Float32Array(p.W1);
@@ -263,7 +259,6 @@
           if (typeof p.b2 === 'number') b2 = p.b2;
           if (Array.isArray(p.posSamples)) posSamples = p.posSamples;
           if (Array.isArray(p.negSamples)) negSamples = p.negSamples;
-          saveLocal();
         } catch (e) {}
       }
 
@@ -299,7 +294,7 @@
       async function publishApprovedModel() {
         const cleanUrl = FIREBASE_DB_URL.replace(/\/$/, '');
         try {
-          await fetch(cleanUrl + '/approved_model.json', {
+          const res = await fetch(cleanUrl + '/approved_model.json', {
             method: 'PUT',
             headers: { 'Content-Type': 'application/json' },
             body: JSON.stringify({
@@ -308,7 +303,7 @@
               updatedAt: Date.now()
             })
           });
-          return true;
+          return res.ok;
         } catch (e) { return false; }
       }
 
@@ -366,11 +361,11 @@
         saveLocal();
       }
 
-      function train(epochs = 65, lr = 0.085) {
+      function train(epochs = 75, lr = 0.09) {
         const dataset = new Array();
         for (const f of posSamples) dataset.push({ x: f, y: 1.0 });
         for (const f of negSamples) dataset.push({ x: f, y: 0.0 });
-        if (dataset.length < 2) return false;
+        if (dataset.length < 1) return false;
 
         initDefaultWeights();
         const hid = new Float32Array(HID_DIM);
@@ -480,7 +475,7 @@
         tabReviewBtn.classList.remove('selected');
         trainModeBox.style.display = 'flex';
         reviewModeBox.style.display = 'none';
-        statusEl.textContent = '[학습 모드] 화면에서 렌즈를 터치한 뒤 [+렌즈 샘플]을 누르세요.';
+        statusEl.textContent = '[학습 모드] 렌즈 터치 후 [+렌즈 샘플] -> [학습/배포]를 누르세요.';
       } else {
         tabTrainBtn.classList.remove('selected');
         tabReviewBtn.classList.add('selected');
@@ -563,6 +558,24 @@
       };
     }
 
+    // 터치한 위치에서 실제 시간축 반사 변화량(spike) 계산
+    function measureActualSpikeAt(origX, origY) {
+      const sw = offCanvas.width || 640;
+      const sh = offCanvas.height || 360;
+      const sx = Math.max(1, Math.min(sw - 2, Math.floor(origX * 0.5)));
+      const sy = Math.max(1, Math.min(sh - 2, Math.floor(origY * 0.5)));
+      const idx = sy * sw + sx;
+      if (!currGray || idx >= currGray.length) return 28;
+      const nowVal = currGray[idx];
+      if (!isConstantTorchMode && offBaseline && idx < offBaseline.length) {
+        return Math.max(15, nowVal - offBaseline[idx]);
+      }
+      if (temporalAvg && idx < temporalAvg.length) {
+        return Math.max(15, nowVal - temporalAvg[idx]);
+      }
+      return 28;
+    }
+
     canvas.addEventListener('pointerdown', (e) => {
       if (!isAdminMode || adminSubMode !== 'train') return;
       if (!isRunning) {
@@ -571,32 +584,19 @@
       }
       const pt = mapScreenToVideo(e.clientX, e.clientY);
       manualPin = { x: pt.x, y: pt.y, time: performance.now() };
-      statusEl.textContent = '렌즈 지정됨! [+렌즈 샘플] 클릭 시 나머지 오탐은 자동 제외됩니다.';
+      statusEl.textContent = '렌즈 위치 지정됨! [+렌즈 샘플]을 누르면 오직 이 위치만 렌즈로 저장됩니다.';
     });
 
+    // [+렌즈 샘플]: 주변 후보를 오탐으로 강제 등록하지 않고, 오직 터치한 그 위치만 정식 렌즈 샘플로 저장
     document.getElementById('addPosBtn').onclick = () => {
       if (!isAdminMode) return;
       if (manualPin && isRunning) {
-        const posFeat = extractPatchFeatures(manualPin.x, manualPin.y, 65);
+        const realSpike = measureActualSpikeAt(manualPin.x, manualPin.y);
+        const posFeat = extractPatchFeatures(manualPin.x, manualPin.y, realSpike);
         LensMicroAI.addApprovedSample(posFeat, true);
-
-        let autoNegCount = 0;
-        for (const item of latestCandidateItems) {
-          if (Math.hypot(item.x - manualPin.x, item.y - manualPin.y) >= 45) {
-            LensMicroAI.addApprovedSample(item.feat, false);
-            autoNegCount++;
-          }
-        }
-        for (const t of lastTargets) {
-          if (Math.hypot(t.x - manualPin.x, t.y - manualPin.y) >= 45) {
-            LensMicroAI.addApprovedSample(extractPatchFeatures(t.x, t.y, 45), false);
-            autoNegCount++;
-          }
-        }
-
         manualPin = null;
         updateAiStatUI();
-        statusEl.textContent = '렌즈(+1) 및 동시 오탐(' + autoNegCount + '개) 제외 추가 완료! [학습/배포]를 누르세요.';
+        statusEl.textContent = '터치 위치가 정식 [렌즈 샘플(+1)]로 저장되었습니다! [학습/배포]를 누르세요.';
         return;
       }
 
@@ -606,43 +606,46 @@
       }
       LensMicroAI.addApprovedSample(latestCandidateItems.at(0).feat, true);
       updateAiStatUI();
-      statusEl.textContent = '자동 후보 1순위가 렌즈 샘플로 추가되었습니다.';
+      statusEl.textContent = '자동 후보 1순위가 정식 [렌즈 샘플(+1)]로 저장되었습니다.';
     };
 
+    // [+오탐 샘플]: 사용자가 직접 터치하거나 현재 오탐이 떴을 때만 오탐 샘플로 저장
     document.getElementById('addNegBtn').onclick = () => {
       if (!isAdminMode) return;
       if (manualPin && isRunning) {
-        const feat = extractPatchFeatures(manualPin.x, manualPin.y, 45);
+        const realSpike = measureActualSpikeAt(manualPin.x, manualPin.y);
+        const feat = extractPatchFeatures(manualPin.x, manualPin.y, realSpike);
         LensMicroAI.addApprovedSample(feat, false);
         manualPin = null;
         updateAiStatUI();
-        statusEl.textContent = '터치 위치가 오탐 샘플로 추가되었습니다.';
+        statusEl.textContent = '터치 위치가 정식 [오탐 샘플(+1)]로 저장되었습니다.';
         return;
       }
       if (latestCandidateItems.length === 0) {
-        statusEl.textContent = '오탐으로 지정할 위치를 터치하거나 오탐 발생 시 누르세요.';
+        statusEl.textContent = '오탐으로 지정할 위치를 화면에서 터치하거나 오탐 발생 시 누르세요.';
         return;
       }
-      for (const item of latestCandidateItems) LensMicroAI.addApprovedSample(item.feat, false);
+      LensMicroAI.addApprovedSample(latestCandidateItems.at(0).feat, false);
       updateAiStatUI();
-      statusEl.textContent = '현재 오탐 후보들이 오탐 샘플로 추가되었습니다.';
+      statusEl.textContent = '현재 오탐 후보 1순위가 [오탐 샘플(+1)]로 저장되었습니다.';
     };
 
+    // [학습/배포]: 정식 학습 및 본인 Firebase DB(https://ai-cheating-detect-default-rtdb.firebaseio.com) 즉시 전송
     trainAiBtn.onclick = async () => {
       if (!isAdminMode) return;
       const c = LensMicroAI.getCounts();
-      if (c.pos + c.neg < 2) {
-        statusEl.textContent = '최소 2개 이상의 정식 샘플을 먼저 수집해 주세요.';
+      if (c.pos + c.neg < 1) {
+        statusEl.textContent = '최소 1개 이상의 렌즈 또는 오탐 샘플을 먼저 추가해 주세요.';
         return;
       }
-      statusEl.textContent = '정식 AI 모델 학습 및 전 기기 클라우드 배포 중...';
-      LensMicroAI.train(65, 0.085);
+      statusEl.textContent = 'Firebase DB로 학습 모델 전송 및 배포 중...';
+      LensMicroAI.train(75, 0.09);
       const ok = await LensMicroAI.publishApprovedModel();
       manualPin = null;
       updateAiStatUI();
       statusEl.textContent = ok
-        ? '정식 AI 학습 및 전 기기 클라우드 배포 완료!'
-        : '로컬 학습 완료 (클라우드 배포 실패 - 네트워크 확인)';
+        ? 'Firebase DB 배포 성공! (렌즈:' + c.pos + ' / 오탐:' + c.neg + ' 반영됨)'
+        : '로컬 학습 완료 (Firebase 전송 실패 - DB 규칙/인터넷 확인)';
     };
 
     async function renderPendingModal() {
@@ -682,7 +685,7 @@
         appBtn.onclick = async () => {
           LensMicroAI.addApprovedSample(item.f, item.type === 'pos');
           await LensMicroAI.removePendingItem(item.id);
-          LensMicroAI.train(65, 0.085);
+          LensMicroAI.train(75, 0.09);
           await LensMicroAI.publishApprovedModel();
           renderPendingModal();
         };
@@ -718,10 +721,10 @@
         LensMicroAI.addApprovedSample(item.f, item.type === 'pos');
         await LensMicroAI.removePendingItem(item.id);
       }
-      LensMicroAI.train(65, 0.085);
+      LensMicroAI.train(75, 0.09);
       await LensMicroAI.publishApprovedModel();
       renderPendingModal();
-      statusEl.textContent = '대기 데이터 전체 승인 및 정식 모델 배포 완료!';
+      statusEl.textContent = '대기 데이터 전체 승인 및 Firebase 배포 완료!';
     };
 
     document.getElementById('resetModelBtn').onclick = async () => {
@@ -963,7 +966,7 @@
         isConstantTorchMode = false;
         offBaseline = null;
         statusEl.textContent = isAdminMode
-          ? '[플리커] 렌즈를 터치한 뒤 [+렌즈 샘플]을 누르세요.'
+          ? '[플리커] 렌즈 터치 후 [+렌즈 샘플] -> [학습/배포]를 누르세요.'
           : '플리커 + AI 검출 작동 중... 의심 부위를 노란 박스 안에 비추세요.';
         const flickerTick = async () => {
           if (!isRunning || !track || flashMode !== 'flicker') return;
@@ -980,14 +983,14 @@
         offBaseline = null;
         setTorchState(true, 1.0);
         statusEl.textContent = isAdminMode
-          ? '[점진 펄스 iOS] 렌즈를 터치한 뒤 [+렌즈 샘플]을 누르세요.'
+          ? '[점진 펄스 iOS] 렌즈 터치 후 [+렌즈 샘플] -> [학습/배포]를 누르세요.'
           : '점진 펄스(iOS) + AI 검출 작동 중... 의심 부위를 비추세요.';
       } else {
         isConstantTorchMode = true;
         offBaseline = null;
         const waveLevels = new Array(0.25, 0.45, 0.7, 1.0, 0.7, 0.45);
         statusEl.textContent = isAdminMode
-          ? '[점진 펄스 Android] 렌즈를 터치한 뒤 [+렌즈 샘플]을 누르세요.'
+          ? '[점진 펄스 Android] 렌즈 터치 후 [+렌즈 샘플] -> [학습/배포]를 누르세요.'
           : '점진 펄스(Android) + AI 검출 작동 중... 의심 부위를 비추세요.';
         const androidRampTick = async () => {
           if (!isRunning || !track || flashMode !== 'ramp' || isIOS) return;
@@ -1229,9 +1232,9 @@
       feat[9] = satCount / Math.max(1, coreCount);
       feat[10] = Math.max(0, (r2Lum - r5Lum) / 100);
       feat[11] = Math.max(0, (r5Lum - r9Lum) / 80);
-      feat[12] = coreLum > 140 ? 1.0 : 0.0;
+      feat[12] = coreLum > 120 ? 1.0 : 0.0;
       feat[13] = r5Lum < 95 ? 1.0 : 0.0;
-      feat[14] = chromaMax > 18 ? 1.0 : 0.0;
+      feat[14] = chromaMax > 15 ? 1.0 : 0.0;
       feat[15] = 1.0;
       return feat;
     }
@@ -1299,24 +1302,30 @@
           for (let x = startX; x < endX; x++) {
             const idx = rowOffset + x;
             const center = currGray[idx];
-            if (center < 130) continue;
+            // 약한 렌즈 코팅 반사도 놓치지 않도록 1차 중심 밝기 기준을 105로 완화
+            if (center < 105) continue;
 
             let spike = 0;
             if (!isConstantTorchMode && offBaseline && offBaseline.length === pixelCount) {
-              spike = center - getLocalPrevMax(offBaseline, sw, x, y, 4);
-              if (spike < 24) continue;
+              const basePrevMax = getLocalPrevMax(offBaseline, sw, x, y, 5);
+              // 모니터 화면처럼 플래시가 꺼졌을 때도 스스로 빛나는 픽셀(85 초과)은 디스플레이 오탐으로 즉시 차단
+              if (basePrevMax > 85) continue;
+              spike = center - basePrevMax;
+              if (spike < 16) continue;
             } else {
-              spike = center - getLocalPrevMax(temporalAvg, sw, x, y, 5);
-              if (spike < 26) continue;
+              const tempPrevMax = getLocalPrevMax(temporalAvg, sw, x, y, 5);
+              if (tempPrevMax > 105) continue;
+              spike = center - tempPrevMax;
+              if (spike < 18) continue;
             }
 
             const nearAvg = (currGray[u3 + x] + currGray[d3 + x] + currGray[rowOffset + (x - 3)] + currGray[rowOffset + (x + 3)]) / 4;
-            if (center - nearAvg < 22) continue;
+            if (center - nearAvg < 16) continue;
 
             rawProposals.push({
               x: Math.round(x / scale),
               y: Math.round(y / scale),
-              score: center + spike,
+              score: center + spike * 1.5,
               spike: spike
             });
           }
