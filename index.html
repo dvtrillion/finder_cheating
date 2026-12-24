@@ -3,7 +3,7 @@
 <head>
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no, viewport-fit=cover" />
-  <title>AI 스마트 안경 실시간 검출기 v.1.0.8</title>
+  <title>AI 스마트 안경 실시간 검출기 v.1.0.9</title>
   <style>
     * { box-sizing: border-box; -webkit-tap-highlight-color: transparent; }
     body { margin: 0; background: #000; color: #fff; font-family: -apple-system, BlinkMacSystemFont, sans-serif; overflow: hidden; width: 100vw; height: 100dvh; }
@@ -71,7 +71,7 @@
   <div id="container">
     <video id="video" playsinline autoplay muted></video>
     <canvas id="overlay"></canvas>
-    <div id="versionBadge">v.1.0.8</div>
+    <div id="versionBadge">v.1.0.9</div>
     <div id="clockOverlay">2026-00-00 00:00:00</div>
     <button id="recBtn" type="button">
       <svg viewBox="0 0 24 24" width="24" height="24" fill="currentColor">
@@ -92,8 +92,8 @@
           <input type="range" id="expSlider" min="-3" max="0" step="0.2" value="-2.6" />
         </div>
         <div class="row">
-          <span>검출 표시 기준: <b id="confVal">68%</b></span>
-          <input type="range" id="minConf" min="45" max="95" value="68" />
+          <span>검출 표시 기준: <b id="confVal">65%</b></span>
+          <input type="range" id="minConf" min="45" max="95" value="65" />
         </div>
         <div class="row" id="intervalRow">
           <span id="intLabel">점진 펄스: <b id="intVal">자동 최적화</b></span>
@@ -104,7 +104,7 @@
     </div>
   </div>
   <script>
-    const APP_VERSION = 'v.1.0.8';
+    const APP_VERSION = 'v.1.0.9';
     const isIOS = /iPad|iPhone|iPod/.test(navigator.userAgent) || (navigator.platform === 'MacIntel' && navigator.maxTouchPoints > 1);
 
     const video = document.getElementById('video');
@@ -375,7 +375,8 @@
 
       if (flashMode === 'flicker') {
         isConstantTorchMode = false;
-        statusEl.textContent = '플리커 모드 작동 중... 설정 속도로 점멸하며 검출합니다.';
+        offBaseline = null;
+        statusEl.textContent = '플리커 모드: 직전 OFF 프레임 대비 렌즈 점멸을 포착합니다.';
         const flickerTick = async () => {
           if (!isRunning || !track || flashMode !== 'flicker') return;
           const intervalMs = Math.max(40, Number(intervalInput.value));
@@ -540,14 +541,14 @@
       }
       recCtx.restore();
     }
-    // 2중 동심원(16방향) 고립 점광원 검증: 흑백 경계선(Edge) 및 삼각형 모서리(Corner) 원천 차단
-    function isTrueConcentricGlint(gray, sw, x, y, center) {
-      // 1) 안쪽 고리(반경 2px, 8방향)
-      const u2 = (y - 2) * sw, d2 = (y + 2) * sw, row = y * sw;
-      const a1 = gray[u2 + x], a2 = gray[d2 + x], a3 = gray[row + (x - 2)], a4 = gray[row + (x + 2)];
-      const a5 = gray[u2 + (x - 2)], a6 = gray[u2 + (x + 2)], a7 = gray[d2 + (x - 2)], a8 = gray[d2 + (x + 2)];
+    // 선형 경계선(Edge) 차단 & 둥근 반사 빛망울(Glint) 검증
+    function evaluateGlintSpot(gray, sw, x, y, center) {
+      // 1) 근접 고리(반경 3px, 8방향)
+      const u3 = (y - 3) * sw, d3 = (y + 3) * sw, row = y * sw;
+      const a1 = gray[u3 + x], a2 = gray[d3 + x], a3 = gray[row + (x - 3)], a4 = gray[row + (x + 3)];
+      const a5 = gray[u3 + (x - 3)], a6 = gray[u3 + (x + 3)], a7 = gray[d3 + (x - 3)], a8 = gray[d3 + (x + 3)];
 
-      const limitInner = center - 32;
+      const limitInner = center - 26;
       let innerDark = 0;
       if (a1 <= limitInner) innerDark++;
       if (a2 <= limitInner) innerDark++;
@@ -557,32 +558,42 @@
       if (a6 <= limitInner) innerDark++;
       if (a7 <= limitInner) innerDark++;
       if (a8 <= limitInner) innerDark++;
-      if (innerDark < 7) return 0;
+      if (innerDark < 6) return 0;
 
-      // 2) 바깥쪽 고리(반경 5px, 8방향) - 경계선이나 큰 흰색 물체는 여기서 반드시 한쪽이 밝게 걸림
-      const u5 = (y - 5) * sw, d5 = (y + 5) * sw;
-      const b1 = gray[u5 + x], b2 = gray[d5 + x], b3 = gray[row + (x - 5)], b4 = gray[row + (x + 5)];
-      const b5 = gray[u5 + (x - 5)], b6 = gray[u5 + (x + 5)], b7 = gray[d5 + (x - 5)], b8 = gray[d5 + (x + 5)];
+      // 2) 외곽 고리(반경 6px, 8방향) - 선형 경계선(양끝이 동시에 밝은 띠)만 정밀 차단
+      const u6 = (y - 6) * sw, d6 = (y + 6) * sw;
+      const b1 = gray[u6 + x], b2 = gray[d6 + x], b3 = gray[row + (x - 6)], b4 = gray[row + (x + 6)];
+      const b5 = gray[u6 + (x - 6)], b6 = gray[u6 + (x + 6)], b7 = gray[d6 + (x - 6)], b8 = gray[d6 + (x + 6)];
 
-      const outerMax = Math.max(b1, b2, b3, b4, b5, b6, b7, b8);
-      // 바깥쪽 8방향 중 단 한 곳이라도 밝은(115 초과) 흰색 영역이 닿아 있으면 경계선 오탐으로 즉시 탈락
-      if (outerMax > 115) return 0;
+      const outerLimit = center - 32;
+      // 가로/세로/대각선 양쪽 끝이 동시에 밝으면 선(Line) 경계이므로 탈락
+      if ((b1 > outerLimit && b2 > outerLimit) || (b3 > outerLimit && b4 > outerLimit)) return 0;
+      if ((b5 > outerLimit && b8 > outerLimit) || (b6 > outerLimit && b7 > outerLimit)) return 0;
+
+      let outerDark = 0;
+      if (b1 <= outerLimit) outerDark++;
+      if (b2 <= outerLimit) outerDark++;
+      if (b3 <= outerLimit) outerDark++;
+      if (b4 <= outerLimit) outerDark++;
+      if (b5 <= outerLimit) outerDark++;
+      if (b6 <= outerLimit) outerDark++;
+      if (b7 <= outerLimit) outerDark++;
+      if (b8 <= outerLimit) outerDark++;
+      if (outerDark < 7) return 0;
 
       const avgInner = (a1 + a2 + a3 + a4 + a5 + a6 + a7 + a8) / 8;
       const avgOuter = (b1 + b2 + b3 + b4 + b5 + b6 + b7 + b8) / 8;
-      if (avgOuter > 90) return 0;
+      if (avgOuter > 110) return 0;
 
       return center - ((avgInner + avgOuter) * 0.5);
     }
 
-    // 넓은 반경(6px) 내 과거 최대 밝기 조회 (빠른 카메라 이동 시 경계선 밀림 착시 차단)
-    function getWidePrevMax(prevBuf, sw, x, y) {
-      const u3 = (y - 3) * sw, d3 = (y + 3) * sw, u6 = (y - 6) * sw, d6 = (y + 6) * sw, row = y * sw;
+    function getLocalPrevMax(prevBuf, sw, x, y, r) {
+      const up = (y - r) * sw, dn = (y + r) * sw, row = y * sw;
       return Math.max(
         prevBuf[row + x],
-        prevBuf[u3 + x], prevBuf[d3 + x], prevBuf[row + (x - 3)], prevBuf[row + (x + 3)],
-        prevBuf[u6 + x], prevBuf[d6 + x], prevBuf[row + (x - 6)], prevBuf[row + (x + 6)],
-        prevBuf[u6 + (x - 6)], prevBuf[u6 + (x + 6)], prevBuf[d6 + (x - 6)], prevBuf[d6 + (x + 6)]
+        prevBuf[up + x], prevBuf[dn + x], prevBuf[row + (x - r)], prevBuf[row + (x + r)],
+        prevBuf[up + (x - r)], prevBuf[up + (x + r)], prevBuf[dn + (x - r)], prevBuf[dn + (x + r)]
       );
     }
 
@@ -626,29 +637,18 @@
       const fullGuide = getGuideRect(vw, vh);
       const elapsed = now - torchChangeTime;
 
-      if (!isConstantTorchMode && !torchOn && elapsed > 38) {
+      // 플리커 모드: 플래시 OFF일 때 최신 배경 프레임(offBaseline) 갱신
+      if (!isConstantTorchMode && !torchOn && elapsed > 30) {
         if (!offBaseline || offBaseline.length !== pixelCount) offBaseline = new Uint8Array(pixelCount);
         offBaseline.set(currGray);
       }
 
-      // 카메라 흔들림(패닝) 강도 측정: 화면 전체가 크게 움직일 때는 스파이크 문턱을 자동 상향
       const startX = Math.max(8, Math.floor(fullGuide.bx * scale));
       const endX = Math.min(sw - 8, Math.floor((fullGuide.bx + fullGuide.boxW) * scale));
       const startY = Math.max(8, Math.floor(fullGuide.by * scale));
       const endY = Math.min(sh - 8, Math.floor((fullGuide.by + fullGuide.boxH) * scale));
 
-      let motionSum = 0, sampleCount = 0;
-      for (let y = startY; y < endY; y += 8) {
-        const row = y * sw;
-        for (let x = startX; x < endX; x += 8) {
-          motionSum += Math.abs(currGray[row + x] - temporalAvg[row + x]);
-          sampleCount++;
-        }
-      }
-      const avgShake = sampleCount > 0 ? (motionSum / sampleCount) : 0;
-      const dynamicSpikeReq = Math.min(68, 38 + Math.round(avgShake * 1.4));
-
-      const canDetect = isConstantTorchMode || (torchOn && elapsed > 35) || !torchSupported;
+      const canDetect = isConstantTorchMode || (torchOn && elapsed > 28) || !torchSupported;
 
       if (canDetect) {
         const candidates = new Array();
@@ -660,46 +660,33 @@
           for (let x = startX; x < endX; x++) {
             const idx = rowOffset + x;
             const center = currGray[idx];
-            if (center < 155) continue;
+            if (center < 135) continue;
 
-            // 1) 넓은 반경(6px) 움직임 보상 급상승(Spike) 확인
-            const widePrevMax = getWidePrevMax(temporalAvg, sw, x, y);
-            const brightSpike = center - widePrevMax;
-            if (brightSpike < dynamicSpikeReq) continue;
-
+            let spike = 0;
             if (!isConstantTorchMode && offBaseline && offBaseline.length === pixelCount) {
-              const basePrevMax = getWidePrevMax(offBaseline, sw, x, y);
-              if (center - basePrevMax < 34) continue;
+              // 플리커 모드: 직전 플래시 OFF 프레임 대비 실제 반사 상승량 계산 (점멸에 100% 반응)
+              const basePrevMax = getLocalPrevMax(offBaseline, sw, x, y, 4);
+              spike = center - basePrevMax;
+              if (spike < 32) continue;
+            } else {
+              // 점진 펄스(상시 점등) 모드: 시간축 이동평균 대비 급상승량 계산
+              const tempPrevMax = getLocalPrevMax(temporalAvg, sw, x, y, 5);
+              spike = center - tempPrevMax;
+              if (spike < 36) continue;
             }
 
-            // 2) 2중 동심원(16방향) 고립 점광원 검증 -> 흑백 경계선 및 코너 완벽 배제
-            const concentricDrop = isTrueConcentricGlint(currGray, sw, x, y, center);
-            if (concentricDrop < 52) continue;
+            const glintDrop = evaluateGlintSpot(currGray, sw, x, y, center);
+            if (glintDrop < 42) continue;
 
             const chromaScore = Math.max(currChroma[idx], currChroma[idx - 1], currChroma[idx + 1]);
             const rawScore =
-              Math.min(brightSpike / 75, 1) * 42 +
-              Math.min(concentricDrop / 95, 1) * 38 +
-              Math.min(chromaScore / 35, 1) * 20;
+              Math.min(spike / 68, 1) * 44 +
+              Math.min(glintDrop / 85, 1) * 38 +
+              Math.min(chromaScore / 35, 1) * 18;
 
             const confidence = Math.min(99, Math.max(0, Math.round(rawScore)));
             if (confidence >= minThreshold) {
               candidates.push({ x: Math.round(x / scale), y: Math.round(y / scale), conf: confidence });
-            }
-          }
-        }
-
-        // 3) 방금 검출된 렌즈 위치에서 반사가 꺼지며 급격히 어두워지는 '소멸 순간'도 포착
-        if (candidates.length === 0 && lastTargets.length > 0 && (now - lastDetectTime) < 140) {
-          for (const prevT of lastTargets) {
-            const px = Math.round(prevT.x * scale), py = Math.round(prevT.y * scale);
-            if (px >= startX && px < endX && py >= startY && py < endY) {
-              const pIdx = py * sw + px;
-              const nowVal = currGray[pIdx];
-              const dropOff = temporalAvg[pIdx] - nowVal;
-              if (dropOff >= 35 && nowVal < 110) {
-                candidates.push({ x: prevT.x, y: prevT.y, conf: Math.max(minThreshold, prevT.conf - 5) });
-              }
             }
           }
         }
@@ -720,7 +707,9 @@
         temporalAvg[k] = (temporalAvg[k] * 6 + currGray[k] * 2) >> 3;
       }
 
-      const activeTargets = (lastTargets.length > 0 && now - lastDetectTime < 160) ? lastTargets : new Array();
+      // 플리커 점멸 주기 동안 표시가 끊기지 않도록 유지 시간 보정
+      const holdMs = isConstantTorchMode ? 180 : Math.max(240, Number(intervalInput.value) * 2 + 80);
+      const activeTargets = (lastTargets.length > 0 && now - lastDetectTime < holdMs) ? lastTargets : new Array();
       drawOverlay(vw, vh, fullGuide, activeTargets);
 
       if (isRecording) {
