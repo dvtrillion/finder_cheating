@@ -3,26 +3,56 @@
 <head>
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no, viewport-fit=cover" />
-  <title>AI 불법 초소형 카메라 검출기 v.1.1.6</title>
+  <title>AI 불법 초소형 카메라 검출기 v.1.1.7</title>
   <style>
     * { box-sizing: border-box; -webkit-tap-highlight-color: transparent; }
     body { margin: 0; background: #000; color: #fff; font-family: -apple-system, BlinkMacSystemFont, sans-serif; overflow: hidden; width: 100vw; height: 100dvh; }
     #container { position: relative; width: 100%; height: 100dvh; }
     video, canvas { position: absolute; top: 0; left: 0; width: 100%; height: 100%; object-fit: cover; }
     #overlay { touch-action: manipulation; }
-    #versionBadge {
+    #leftTopStack {
       position: absolute; top: max(12px, env(safe-area-inset-top)); left: 12px;
+      display: flex; flex-direction: column; align-items: flex-start; gap: 6px;
+      z-index: 15; pointer-events: none;
+    }
+    #versionBadge {
       background: rgba(15, 15, 18, 0.82); backdrop-filter: blur(6px); -webkit-backdrop-filter: blur(6px);
       color: #34c759; font-variant-numeric: tabular-nums; font-size: 12px; font-weight: 800;
       padding: 6px 10px; border-radius: 999px; border: 1px solid rgba(52, 199, 89, 0.45);
-      z-index: 15; white-space: nowrap; pointer-events: none;
+      white-space: nowrap;
+    }
+    #visitorBadge {
+      background: rgba(15, 15, 18, 0.72); backdrop-filter: blur(6px); -webkit-backdrop-filter: blur(6px);
+      color: #a1a1aa; font-variant-numeric: tabular-nums; font-size: 11.5px; font-weight: 700;
+      padding: 5px 10px; border-radius: 999px; border: 1px solid rgba(255, 255, 255, 0.14);
+      display: inline-flex; align-items: center; gap: 5px; white-space: nowrap;
+    }
+    #visitorBadge svg { width: 14px; height: 14px; color: #9ca3af; flex-shrink: 0; }
+    #centerTopStack {
+      position: absolute; top: max(12px, env(safe-area-inset-top)); left: 50%; transform: translateX(-50%);
+      display: flex; flex-direction: column; align-items: center; gap: 6px;
+      z-index: 12; pointer-events: none;
     }
     #clockOverlay {
-      position: absolute; top: max(12px, env(safe-area-inset-top)); left: 50%; transform: translateX(-50%);
       background: rgba(15, 15, 18, 0.82); backdrop-filter: blur(6px); -webkit-backdrop-filter: blur(6px);
       color: #f4f4f5; font-variant-numeric: tabular-nums; font-size: 13px; font-weight: 700;
       padding: 6px 12px; border-radius: 999px; border: 1px solid rgba(255, 255, 255, 0.16);
-      z-index: 12; white-space: nowrap; pointer-events: none;
+      white-space: nowrap;
+    }
+    #aiLearningBadge {
+      background: rgba(12, 26, 18, 0.82); backdrop-filter: blur(6px); -webkit-backdrop-filter: blur(6px);
+      color: #4ade80; font-size: 11.5px; font-weight: 800;
+      padding: 4px 11px; border-radius: 999px; border: 1px solid rgba(74, 222, 128, 0.45);
+      display: inline-flex; align-items: center; gap: 6px; white-space: nowrap;
+      animation: aiGlowPulse 1.8s infinite ease-in-out;
+    }
+    .ai-dot {
+      width: 7px; height: 7px; border-radius: 50%; background: #22c55e;
+      box-shadow: 0 0 8px #22c55e;
+    }
+    @keyframes aiGlowPulse {
+      0%, 100% { opacity: 0.72; box-shadow: 0 0 4px rgba(34, 197, 94, 0.25); }
+      50% { opacity: 1; box-shadow: 0 0 12px rgba(34, 197, 94, 0.65); }
     }
     #adminEntryBtn {
       position: absolute; top: max(12px, env(safe-area-inset-top)); right: 12px;
@@ -105,10 +135,24 @@
     .modal-close { background: #3f3f46; border: none; color: #fff; border-radius: 8px; padding: 6px 10px; font-weight: 700; cursor: pointer; }
     #pendingList { overflow-y: auto; flex: 1; display: flex; flex-direction: column; gap: 8px; margin: 8px 0; padding-right: 4px; }
     .pending-item {
-      background: rgba(255, 255, 255, 0.06); border-radius: 10px; padding: 10px;
+      background: rgba(255, 255, 255, 0.06); border: 1px solid rgba(255, 255, 255, 0.12);
+      border-radius: 10px; padding: 10px;
       display: flex; justify-content: space-between; align-items: center; font-size: 12px; gap: 8px;
     }
-    .pending-info { text-align: left; line-height: 1.4; }
+    /* 일반 사용자가 보낸 데이터 시각적 구별 강조 */
+    .pending-item.user-submitted {
+      background: rgba(168, 85, 247, 0.16);
+      border: 1px solid rgba(192, 132, 252, 0.55);
+    }
+    .source-badge-user {
+      display: inline-block; background: #9333ea; color: #ffffff;
+      font-size: 10.5px; font-weight: 800; padding: 2px 6px; border-radius: 5px; margin-right: 4px;
+    }
+    .source-badge-admin {
+      display: inline-block; background: #0284c7; color: #ffffff;
+      font-size: 10.5px; font-weight: 800; padding: 2px 6px; border-radius: 5px; margin-right: 4px;
+    }
+    .pending-info { text-align: left; line-height: 1.45; }
     .tag-pos { color: #38bdf8; font-weight: 800; }
     .tag-neg { color: #fbbf24; font-weight: 800; }
     .pending-actions { display: flex; gap: 5px; }
@@ -125,8 +169,28 @@
   <div id="container">
     <video id="video" playsinline autoplay muted></video>
     <canvas id="overlay"></canvas>
-    <div id="versionBadge">v.1.1.6</div>
-    <div id="clockOverlay">2026-00-00 00:00:00</div>
+
+    <!-- 좌측 상단: 버전 배지 + 바로 아래 방문자 눈 아이콘 카운터 -->
+    <div id="leftTopStack">
+      <div id="versionBadge">v.1.1.7</div>
+      <div id="visitorBadge" title="누적 방문자 수">
+        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round">
+          <path d="M1 12s4-7 11-7 11 7 11 7-4 7-11 7-11-7-11-7z"/>
+          <circle cx="12" cy="12" r="3"/>
+        </svg>
+        <span id="visitorCountText">0</span>
+      </div>
+    </div>
+
+    <!-- 상단 중앙: 현재 시간 + 바로 아래 AI 모델 학습중 녹색 점등 배지 -->
+    <div id="centerTopStack">
+      <div id="clockOverlay">2026-00-00 00:00:00</div>
+      <div id="aiLearningBadge">
+        <span class="ai-dot"></span>
+        <span>AI 모델 학습중</span>
+      </div>
+    </div>
+
     <button id="adminEntryBtn" type="button">관리자 모드</button>
     <button id="recBtn" type="button">
       <svg viewBox="0 0 24 24" width="24" height="24" fill="currentColor">
@@ -180,7 +244,7 @@
         <button id="closeModalBtn" class="modal-close" type="button">닫기</button>
       </div>
       <div style="font-size:12px; color:#a1a1aa; text-align:left;">
-        수집된 후보 데이터를 검토하고 정식 AI 모델에 학습시킬 샘플만 승인하세요.
+        일반 사용자 제보는 <span style="color:#c084fc; font-weight:800;">보라색 카드</span>로 구별 표시됩니다.
       </div>
       <div id="pendingList"></div>
       <div class="modal-footer">
@@ -190,7 +254,7 @@
     </div>
   </div>
   <script>
-    const APP_VERSION = 'v.1.1.6';
+    const APP_VERSION = 'v.1.1.7';
     const FIREBASE_DB_URL = 'https://ai-cheating-detect-default-rtdb.firebaseio.com/';
     const ADMIN_PASSCODE = '0000';
     const isIOS = /iPad|iPhone|iPod/.test(navigator.userAgent) || (navigator.platform === 'MacIntel' && navigator.maxTouchPoints > 1);
@@ -215,20 +279,18 @@
         for (let h = 0; h < HID_DIM; h++) W2[h] = (h % 2 === 0 ? 0.30 : -0.20);
         b2 = -0.20;
 
-        // 1번 뉴런: 어두운 렌즈 홀 내부의 국소 반사점 & 360도 동심원 대칭 포착
-        W1[0 * HID_DIM + 0] = 1.15;  // 중심 밝기 (약한 반사점도 허용)
-        W1[1 * HID_DIM + 0] = 2.05;  // 중심 vs 2px 근접 대비
-        W1[2 * HID_DIM + 0] = 1.85;  // 중심 vs 5px 렌즈 구멍 대비
-        W1[3 * HID_DIM + 0] = 1.45;  // 렌즈 코팅 RGB 색채 편차
-        W1[4 * HID_DIM + 0] = 1.40;  // 시간축 반사 변화량
-        W1[5 * HID_DIM + 0] = -2.65; // 직선 경계선(Edge) 오탐 강력 감점
-        W1[6 * HID_DIM + 0] = 1.65;  // 360도 원형 대칭성
+        W1[0 * HID_DIM + 0] = 1.15;
+        W1[1 * HID_DIM + 0] = 2.05;
+        W1[2 * HID_DIM + 0] = 1.85;
+        W1[3 * HID_DIM + 0] = 1.45;
+        W1[4 * HID_DIM + 0] = 1.40;
+        W1[5 * HID_DIM + 0] = -2.65;
+        W1[6 * HID_DIM + 0] = 1.65;
         W2[0] = 1.80;
 
-        // 2번 뉴런: 어두운 렌즈 하우징(Dark-Pit) 속 작은 빛망울 특화
-        W1[7 * HID_DIM + 1] = 1.85;  // 외곽 암부 하우징 점수
-        W1[8 * HID_DIM + 1] = 1.35;  // 청록/보라 코팅 반사
-        W1[9 * HID_DIM + 1] = -1.70; // 넓은 조명/모니터 과포화 면적 감점
+        W1[7 * HID_DIM + 1] = 1.85;
+        W1[8 * HID_DIM + 1] = 1.35;
+        W1[9 * HID_DIM + 1] = -1.70;
         W2[1] = 1.45;
       }
 
@@ -269,7 +331,33 @@
         }
         return sigmoid(out);
       }
-      async function submitToPendingQueue(featArray, isPositive) {
+      // 방문자 수 실시간 동기화 및 카운팅 (하루 1회 증가)
+      async function trackAndFetchVisitors() {
+        const cleanUrl = FIREBASE_DB_URL.replace(/\/$/, '');
+        const todayKey = 'lens_ai_visited_' + new Date().toISOString().slice(0, 10);
+        try {
+          const res = await fetch(cleanUrl + '/visitor_count.json');
+          let current = 0;
+          if (res.ok) {
+            const val = await res.json();
+            if (typeof val === 'number' && val >= 0) current = val;
+          }
+          if (!localStorage.getItem(todayKey)) {
+            current += 1;
+            localStorage.setItem(todayKey, '1');
+            await fetch(cleanUrl + '/visitor_count.json', {
+              method: 'PUT',
+              headers: { 'Content-Type': 'application/json' },
+              body: JSON.stringify(current)
+            });
+          }
+          return current;
+        } catch (e) {
+          return null;
+        }
+      }
+
+      async function submitToPendingQueue(featArray, isPositive, senderRole = 'user') {
         const cleanUrl = FIREBASE_DB_URL.replace(/\/$/, '');
         try {
           await fetch(cleanUrl + '/pending_samples.json', {
@@ -277,6 +365,7 @@
             headers: { 'Content-Type': 'application/json' },
             body: JSON.stringify({
               type: isPositive ? 'pos' : 'neg',
+              sender: senderRole,
               f: featArray.map(v => Number(v.toFixed(4))),
               os: isIOS ? 'ios' : 'android',
               t: Date.now()
@@ -331,7 +420,14 @@
             for (const key of Object.keys(data)) {
               const item = data[key];
               if (item && Array.isArray(item.f) && item.f.length === IN_DIM) {
-                list.push({ id: key, type: item.type, f: item.f, os: item.os || 'unknown', t: item.t || 0 });
+                list.push({
+                  id: key,
+                  type: item.type,
+                  sender: item.sender || 'user',
+                  f: item.f,
+                  os: item.os || 'unknown',
+                  t: item.t || 0
+                });
               }
             }
           }
@@ -399,7 +495,7 @@
 
       loadLocal();
       return {
-        predict, submitToPendingQueue, publishApprovedModel, loadApprovedFromCloud,
+        predict, trackAndFetchVisitors, submitToPendingQueue, publishApprovedModel, loadApprovedFromCloud,
         fetchPendingQueue, removePendingItem, addApprovedSample, train, resetAll,
         getCounts: () => ({ pos: posSamples.length, neg: negSamples.length, pending: pendingItems.length }),
         getPendingList: () => pendingItems
@@ -416,6 +512,7 @@
     const recCanvas = document.createElement('canvas');
     const recCtx = recCanvas.getContext('2d');
 
+    const visitorCountText = document.getElementById('visitorCountText');
     const adminEntryBtn = document.getElementById('adminEntryBtn');
     const adminPanel = document.getElementById('adminPanel');
     const tabTrainBtn = document.getElementById('tabTrainBtn');
@@ -443,6 +540,7 @@
     const adminModal = document.getElementById('adminModal');
     const pendingListEl = document.getElementById('pendingList');
 
+    let currentVisitorCount = 0;
     let isAdminMode = localStorage.getItem('lens_ai_is_admin') === 'true';
     let adminSubMode = 'train';
 
@@ -456,6 +554,14 @@
     let lastDetectTime = 0, lastProcessTime = 0, lastAutoSubmitTime = 0;
     let pulseStep = 0, touchStartY = 0, isConstantTorchMode = false;
     let manualPin = null;
+
+    // 방문자 수 불러오기 및 표시
+    LensMicroAI.trackAndFetchVisitors().then((count) => {
+      if (typeof count === 'number') {
+        currentVisitorCount = count;
+        visitorCountText.textContent = count.toLocaleString('ko-KR');
+      }
+    });
 
     function updateAiStatUI() {
       const c = LensMicroAI.getCounts();
@@ -648,20 +754,24 @@
 
       pendingListEl.innerHTML = '';
       for (const item of list) {
+        const isUserData = item.sender !== 'admin';
         const div = document.createElement('div');
-        div.className = 'pending-item';
+        div.className = 'pending-item' + (isUserData ? ' user-submitted' : '');
 
         const coreLum = Math.round(item.f[0] * 255);
         const contrast = Math.round(item.f[1] * 140);
         const chroma = Math.round(item.f[3] * 65);
         const edgeRisk = Math.round(item.f[5] * 100);
+        const senderHtml = isUserData
+          ? '<span class="source-badge-user">일반 사용자</span>'
+          : '<span class="source-badge-admin">관리자</span>';
         const typeHtml = item.type === 'pos'
           ? '<span class="tag-pos">[렌즈 후보]</span>'
           : '<span class="tag-neg">[오탐 후보]</span>';
 
         const infoDiv = document.createElement('div');
         infoDiv.className = 'pending-info';
-        infoDiv.innerHTML = typeHtml + ' (' + item.os + ')<br>' +
+        infoDiv.innerHTML = senderHtml + typeHtml + ' (' + item.os + ')<br>' +
           '중심밝기:' + coreLum + ' | 대비:' + contrast + ' | 코팅색:' + chroma + ' | 경계위험:' + edgeRisk + '%';
 
         const actDiv = document.createElement('div');
@@ -1082,23 +1192,46 @@
       const panelX = padX, panelY = vh - panelH - Math.round(vh * 0.02);
 
       recCtx.save();
+      const topY = Math.round(vh * 0.022);
+      const leftX = Math.round(vw * 0.035);
       const verFont = Math.max(13, Math.round(vw * 0.027));
       recCtx.font = '800 ' + verFont + 'px -apple-system, sans-serif';
-      const verText = APP_VERSION;
-      const verW = recCtx.measureText(verText).width + 22, verH = Math.round(verFont * 1.85);
+      const verW = recCtx.measureText(APP_VERSION).width + 22, verH = Math.round(verFont * 1.85);
       recCtx.fillStyle = 'rgba(15, 15, 18, 0.78)';
-      recCtx.beginPath(); recCtx.roundRect(Math.round(vw * 0.035), Math.round(vh * 0.022), verW, verH, 999); recCtx.fill();
+      recCtx.beginPath(); recCtx.roundRect(leftX, topY, verW, verH, 999); recCtx.fill();
       recCtx.fillStyle = '#34c759'; recCtx.textAlign = 'center'; recCtx.textBaseline = 'middle';
-      recCtx.fillText(verText, Math.round(vw * 0.035) + verW / 2, Math.round(vh * 0.022) + verH / 2);
+      recCtx.fillText(APP_VERSION, leftX + verW / 2, topY + verH / 2);
+
+      // 녹화 화면에도 버전 아래 방문자 수 표시
+      const visText = '👁 ' + currentVisitorCount.toLocaleString('ko-KR');
+      const visFont = Math.max(12, Math.round(vw * 0.024));
+      recCtx.font = '700 ' + visFont + 'px -apple-system, sans-serif';
+      const visW = recCtx.measureText(visText).width + 20, visH = Math.round(visFont * 1.8);
+      const visY = topY + verH + 6;
+      recCtx.fillStyle = 'rgba(15, 15, 18, 0.72)';
+      recCtx.beginPath(); recCtx.roundRect(leftX, visY, visW, visH, 999); recCtx.fill();
+      recCtx.fillStyle = '#a1a1aa';
+      recCtx.fillText(visText, leftX + visW / 2, visY + visH / 2);
 
       const clockText = getFormattedNow();
       const clockFont = Math.max(14, Math.round(vw * 0.03));
       recCtx.font = 'bold ' + clockFont + 'px -apple-system, sans-serif';
       const clockW = recCtx.measureText(clockText).width + 32, clockH = Math.round(clockFont * 1.9);
       recCtx.fillStyle = 'rgba(15, 15, 18, 0.78)';
-      recCtx.beginPath(); recCtx.roundRect((vw - clockW) / 2, Math.round(vh * 0.022), clockW, clockH, 999); recCtx.fill();
+      recCtx.beginPath(); recCtx.roundRect((vw - clockW) / 2, topY, clockW, clockH, 999); recCtx.fill();
       recCtx.fillStyle = '#f4f4f5';
-      recCtx.fillText(clockText, vw / 2, Math.round(vh * 0.022) + clockH / 2);
+      recCtx.fillText(clockText, vw / 2, topY + clockH / 2);
+
+      // 녹화 화면에도 시계 아래 "AI 모델 학습중" 녹색 배지 표시
+      const aiText = '● AI 모델 학습중';
+      const aiFont = Math.max(12, Math.round(vw * 0.024));
+      recCtx.font = '800 ' + aiFont + 'px -apple-system, sans-serif';
+      const aiW = recCtx.measureText(aiText).width + 24, aiH = Math.round(aiFont * 1.8);
+      const aiY = topY + clockH + 6;
+      recCtx.fillStyle = 'rgba(12, 26, 18, 0.82)';
+      recCtx.beginPath(); recCtx.roundRect((vw - aiW) / 2, aiY, aiW, aiH, 999); recCtx.fill();
+      recCtx.fillStyle = '#4ade80';
+      recCtx.fillText(aiText, vw / 2, aiY + aiH / 2);
 
       const timerText = '● REC ' + recElapsedText;
       const timerFont = Math.max(14, Math.round(vw * 0.03));
@@ -1284,10 +1417,8 @@
           for (let x = startX; x < endX; x++) {
             const idx = rowOffset + x;
             const center = currGray[idx];
-            // 어두운 웹캠/핀홀 렌즈 안쪽의 약한 반사점(62 이상)까지 포착
             if (center < 62) continue;
 
-            // 상하 대비(vDiff)와 좌우 대비(hDiff) 모두 충족해야 통과 -> 가로/세로 직선 벽면·베젤 경계 오탐 원천 차단
             const vAvg = (currGray[u3 + x] + currGray[d3 + x]) * 0.5;
             const hAvg = (currGray[rowOffset + (x - 3)] + currGray[rowOffset + (x + 3)]) * 0.5;
             const vDiff = center - vAvg;
@@ -1295,7 +1426,6 @@
             if (vDiff < 12 || hDiff < 12) continue;
 
             const ringAvg = (vAvg + hAvg) * 0.5;
-            // 주변 링이 어두운 렌즈 구멍(80 이하)이면 약한 반사점도 허용, 밝은 배경이면 더 엄격하게 요구
             if (ringAvg > 80 && center < 115) continue;
 
             let spike = 0;
@@ -1349,7 +1479,7 @@
 
           if (!isAdminMode && (now - lastAutoSubmitTime > 8000) && collectedItems.length > 0) {
             lastAutoSubmitTime = now;
-            LensMicroAI.submitToPendingQueue(collectedItems.at(0).feat, true);
+            LensMicroAI.submitToPendingQueue(collectedItems.at(0).feat, true, 'user');
           }
         }
       }
