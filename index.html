@@ -154,7 +154,6 @@
           <span id="intLabel">점진 펄스: <b id="intVal">자동 최적화</b></span>
           <input type="range" id="interval" min="40" max="500" step="10" value="80" />
         </div>
-
         <div id="adminPanel">
           <div class="admin-tabs">
             <button id="tabTrainBtn" class="selected" type="button">학습 모드</button>
@@ -170,12 +169,10 @@
             <button id="openReviewBtn" type="button">대기 데이터 검토함 열기</button>
           </div>
         </div>
-
         <div id="status">대기 중... 카메라 시작 후 노란 박스 안에 의심 부위를 비추세요.</div>
       </div>
     </div>
   </div>
-
   <div id="adminModal">
     <div class="modal-card">
       <div class="modal-title">
@@ -196,11 +193,9 @@
     const APP_VERSION = 'v.1.1.5';
     const FIREBASE_DB_URL = 'https://ai-cheating-detect-default-rtdb.firebaseio.com';
     const ADMIN_PASSCODE = '0000';
-
     const isIOS = /iPad|iPhone|iPod/.test(navigator.userAgent) || (navigator.platform === 'MacIntel' && navigator.maxTouchPoints > 1);
 
     const LensMicroAI = (() => {
-      // 이전 버전의 오염된 오탐 학습 데이터를 배제하기 위해 v2 키로 깨끗하게 시작
       const STORAGE_KEY = 'lens_micro_ai_approved_v2';
       const IN_DIM = 16;
       const HID_DIM = 12;
@@ -220,20 +215,18 @@
         for (let h = 0; h < HID_DIM; h++) W2[h] = (h % 2 === 0 ? 0.30 : -0.20);
         b2 = -0.25;
 
-        // 1번 뉴런: 렌즈 반사 및 동심원 대비 포착
-        W1[0 * HID_DIM + 0] = 1.35;  // 중심 밝기
-        W1[1 * HID_DIM + 0] = 1.90;  // 근접 대비 (중심 - 2px링)
-        W1[2 * HID_DIM + 0] = 1.70;  // 외곽 대비 (중심 - 5px링)
-        W1[3 * HID_DIM + 0] = 1.45;  // 렌즈 코팅 RGB 색채 편차
-        W1[4 * HID_DIM + 0] = 1.35;  // 반사 변화량
-        W1[5 * HID_DIM + 0] = -2.40; // 직선 경계선(Edge) 오탐 강력 감점
-        W1[6 * HID_DIM + 0] = 1.45;  // 360도 원형 대칭성
+        W1[0 * HID_DIM + 0] = 1.35;
+        W1[1 * HID_DIM + 0] = 1.90;
+        W1[2 * HID_DIM + 0] = 1.70;
+        W1[3 * HID_DIM + 0] = 1.45;
+        W1[4 * HID_DIM + 0] = 1.35;
+        W1[5 * HID_DIM + 0] = -2.40;
+        W1[6 * HID_DIM + 0] = 1.45;
         W2[0] = 1.75;
 
-        // 2번 뉴런: 어두운 렌즈 하우징 + 코팅 반사 보조
-        W1[7 * HID_DIM + 1] = 1.60;  // 주변 암부 하우징
-        W1[8 * HID_DIM + 1] = 1.35;  // 청록/보라 코팅 반사
-        W1[9 * HID_DIM + 1] = -1.60; // 넓은 모니터/조명 과포화 면적 감점
+        W1[7 * HID_DIM + 1] = 1.60;
+        W1[8 * HID_DIM + 1] = 1.35;
+        W1[9 * HID_DIM + 1] = -1.60;
         W2[1] = 1.40;
       }
 
@@ -274,7 +267,6 @@
         }
         return sigmoid(out);
       }
-
       async function submitToPendingQueue(featArray, isPositive) {
         const cleanUrl = FIREBASE_DB_URL.replace(/\/$/, '');
         try {
@@ -523,7 +515,6 @@
 
     tabTrainBtn.onclick = () => setAdminSubMode('train');
     tabReviewBtn.onclick = () => setAdminSubMode('review');
-
     applyAdminUIState();
 
     LensMicroAI.loadApprovedFromCloud().then(async (ok) => {
@@ -558,7 +549,6 @@
       };
     }
 
-    // 터치한 위치에서 실제 시간축 반사 변화량(spike) 계산
     function measureActualSpikeAt(origX, origY) {
       const sw = offCanvas.width || 640;
       const sh = offCanvas.height || 360;
@@ -587,7 +577,6 @@
       statusEl.textContent = '렌즈 위치 지정됨! [+렌즈 샘플]을 누르면 오직 이 위치만 렌즈로 저장됩니다.';
     });
 
-    // [+렌즈 샘플]: 주변 후보를 오탐으로 강제 등록하지 않고, 오직 터치한 그 위치만 정식 렌즈 샘플로 저장
     document.getElementById('addPosBtn').onclick = () => {
       if (!isAdminMode) return;
       if (manualPin && isRunning) {
@@ -599,7 +588,6 @@
         statusEl.textContent = '터치 위치가 정식 [렌즈 샘플(+1)]로 저장되었습니다! [학습/배포]를 누르세요.';
         return;
       }
-
       if (latestCandidateItems.length === 0) {
         statusEl.textContent = '먼저 화면에서 카메라 렌즈 위치를 손가락으로 터치해 지정하세요.';
         return;
@@ -609,7 +597,6 @@
       statusEl.textContent = '자동 후보 1순위가 정식 [렌즈 샘플(+1)]로 저장되었습니다.';
     };
 
-    // [+오탐 샘플]: 사용자가 직접 터치하거나 현재 오탐이 떴을 때만 오탐 샘플로 저장
     document.getElementById('addNegBtn').onclick = () => {
       if (!isAdminMode) return;
       if (manualPin && isRunning) {
@@ -630,7 +617,6 @@
       statusEl.textContent = '현재 오탐 후보 1순위가 [오탐 샘플(+1)]로 저장되었습니다.';
     };
 
-    // [학습/배포]: 정식 학습 및 본인 Firebase DB(https://ai-cheating-detect-default-rtdb.firebaseio.com) 즉시 전송
     trainAiBtn.onclick = async () => {
       if (!isAdminMode) return;
       const c = LensMicroAI.getCounts();
@@ -706,12 +692,7 @@
       }
     }
 
-    openReviewBtn.onclick = () => {
-      if (!isAdminMode) return;
-      adminModal.classList.add('open');
-      renderPendingModal();
-    };
-
+    openReviewBtn.onclick = () => { if (!isAdminMode) return; adminModal.classList.add('open'); renderPendingModal(); };
     document.getElementById('closeModalBtn').onclick = () => { adminModal.classList.remove('open'); };
 
     document.getElementById('approveAllBtn').onclick = async () => {
@@ -1238,7 +1219,6 @@
       feat[15] = 1.0;
       return feat;
     }
-
     function getLocalPrevMax(prevBuf, sw, x, y, r) {
       const up = (y - r) * sw, dn = (y + r) * sw, row = y * sw;
       return Math.max(
@@ -1302,13 +1282,11 @@
           for (let x = startX; x < endX; x++) {
             const idx = rowOffset + x;
             const center = currGray[idx];
-            // 약한 렌즈 코팅 반사도 놓치지 않도록 1차 중심 밝기 기준을 105로 완화
             if (center < 105) continue;
 
             let spike = 0;
             if (!isConstantTorchMode && offBaseline && offBaseline.length === pixelCount) {
               const basePrevMax = getLocalPrevMax(offBaseline, sw, x, y, 5);
-              // 모니터 화면처럼 플래시가 꺼졌을 때도 스스로 빛나는 픽셀(85 초과)은 디스플레이 오탐으로 즉시 차단
               if (basePrevMax > 85) continue;
               spike = center - basePrevMax;
               if (spike < 16) continue;
