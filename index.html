@@ -4,7 +4,7 @@
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no, viewport-fit=cover" />
   <title>AI 불법 초소형 카메라 검출기 v.1.2.1 (2D-CNN)</title>
-  <script src="https://jsdelivr.net"></script>
+  
   <style>
     * { box-sizing: border-box; -webkit-tap-highlight-color: transparent; }
     body { margin: 0; background: #000; color: #fff; font-family: -apple-system, BlinkMacSystemFont, sans-serif; overflow: hidden; width: 100vw; height: 100dvh; }
@@ -267,80 +267,118 @@
     </div>
   </div>
   <script>
-    const APP_VERSION = 'v.1.2.1';
-    const FIREBASE_DB_URL = 'https://ai-cheating-detect-default-rtdb.firebaseio.com/';
+    const APP_VERSION = 'v.1.2.2';
+    const FIREBASE_DB_URL = 'https://firebaseio.com';
     const ADMIN_PASSCODE = '0000';
     const isIOS = /iPad|iPhone|iPod/.test(navigator.userAgent) || (navigator.platform === 'MacIntel' && navigator.maxTouchPoints > 1);
 
     const LensCNN = (() => {
-      const STORAGE_KEY = 'lens_cnn_samples_v1';
-      let model = null;
-      let isReady = false;
-      let posSamples = new Array();
-      let negSamples = new Array();
-      let pendingItems = new Array();
+      const STORAGE_KEY = 'lens_native_cnn_v1';
+      const FILTERS = 8, POOL_SIZE = 16, FLAT_DIM = POOL_SIZE * POOL_SIZE * FILTERS, HID_DIM = 16;
+      let K = new Float32Array(FILTERS * 3 * 3 * 3), Kb = new Float32Array(FILTERS);
+      let W1 = new Float32Array(FLAT_DIM * HID_DIM), b1 = new Float32Array(HID_DIM);
+      let W2 = new Float32Array(HID_DIM), b2 = -0.95;
+      let posSamples = new Array(), negSamples = new Array(), pendingItems = new Array();
 
-      function buildModel() {
-        if (typeof tf === 'undefined') return null;
-        const m = tf.sequential();
-        m.add(tf.layers.conv2d({ inputShape: new Array(32, 32, 3), kernelSize: 3, filters: 8, activation: 'relu', padding: 'same' }));
-        m.add(tf.layers.maxPooling2d({ poolSize: new Array(2, 2), strides: new Array(2, 2) }));
-        m.add(tf.layers.conv2d({ kernelSize: 3, filters: 16, activation: 'relu', padding: 'same' }));
-        m.add(tf.layers.maxPooling2d({ poolSize: new Array(2, 2), strides: new Array(2, 2) }));
-        m.add(tf.layers.flatten());
-        m.add(tf.layers.dense({ units: 24, activation: 'relu' }));
-        m.add(tf.layers.dense({ units: 1, activation: 'sigmoid' }));
-        m.compile({ optimizer: tf.train.adam(0.003), loss: 'binaryCrossentropy' });
-        return m;
+      function initWeights() {
+        for (let i = 0; i < K.length; i++) K[i] = (((i * 29) % 17) - 8) * 0.04;
+        for (let f = 0; f < FILTERS; f++) Kb[f] = 0.0;
+        K[0 * 27 + 4 * 3 + 0] = 0.8; K[0 * 27 + 4 * 3 + 1] = 0.8; K[0 * 27 + 4 * 3 + 2] = 0.8;
+        K[1 * 27 + 4 * 3 + 0] = 0.5; K[1 * 27 + 4 * 3 + 1] = -0.6; K[1 * 27 + 4 * 3 + 2] = 0.9;
+
+        for (let i = 0; i < W1.length; i++) W1[i] = (((i * 41) % 19) - 9) * 0.008;
+        for (let h = 0; h < HID_DIM; h++) { b1[h] = 0.0; W2[h] = (h % 2 === 0 ? 0.25 : -0.15); }
+        b2 = -0.95;
+
+        for (let py = 6; py <= 9; py++) {
+          for (let px = 6; px <= 9; px++) {
+            const base = (py * POOL_SIZE + px) * FILTERS;
+            W1[(base + 0) * HID_DIM + 0] = 0.45;
+            W1[(base + 1) * HID_DIM + 1] = 0.55;
+          }
+        }
+        W2[0] = 1.4; W2[1] = 1.5;
       }
 
-      async function pretrainBaseCNN() {
-        model = buildModel();
-        if (!model) return;
-        const xs = new Array(), ys = new Array();
-        for (let n = 0; n < 24; n++) {
-          const isLens = n % 2 === 0;
-          const arr = new Float32Array(32 * 32 * 3);
-          const cx = 15.5 + ((n % 3) - 1) * 0.8;
-          const cy = 15.5 + ((Math.floor(n / 3) % 3) - 1) * 0.8;
-          for (let y = 0; y < 32; y++) {
-            for (let x = 0; x < 32; x++) {
-              const d = Math.hypot(x - cx, y - cy);
-              const idx = (y * 32 + x) * 3;
-              if (isLens) {
-                if (d < 2.6) { arr[idx] = 0.92; arr[idx + 1] = 0.88; arr[idx + 2] = 0.98; }
-                else if (d < 4.5) { arr[idx] = 0.45; arr[idx + 1] = 0.35; arr[idx + 2] = 0.65; }
-                else if (d < 9.5) { arr[idx] = 0.08; arr[idx + 1] = 0.08; arr[idx + 2] = 0.10; }
-                else { arr[idx] = 0.28; arr[idx + 1] = 0.28; arr[idx + 2] = 0.28; }
-              } else {
-                const edge = (n % 4 === 0) ? (x > 15 ? 0.75 : 0.2) : (y > 15 ? 0.75 : 0.2);
-                arr[idx] = edge; arr[idx + 1] = edge; arr[idx + 2] = edge;
+      function forwardPass(patch32) {
+        const conv = new Float32Array(32 * 32 * FILTERS);
+        for (let y = 1; y < 31; y++) {
+          for (let x = 1; x < 31; x++) {
+            const outBase = (y * 32 + x) * FILTERS;
+            for (let f = 0; f < FILTERS; f++) {
+              let sum = Kb[f];
+              const kBase = f * 27;
+              for (let ky = -1; ky <= 1; ky++) {
+                for (let kx = -1; kx <= 1; kx++) {
+                  const pIdx = ((y + ky) * 32 + (x + kx)) * 3;
+                  const kIdx = kBase + ((ky + 1) * 3 + (kx + 1)) * 3;
+                  sum += patch32[pIdx] * K[kIdx] + patch32[pIdx + 1] * K[kIdx + 1] + patch32[pIdx + 2] * K[kIdx + 2];
+                }
               }
+              conv[outBase + f] = sum > 0 ? sum : 0;
             }
           }
-          xs.push(arr);
-          ys.push(isLens ? 1 : 0);
         }
-        const xTensor = tf.tensor4d(xs.flatMap(a => Array.from(a)), new Array(xs.length, 32, 32, 3));
-        const yTensor = tf.tensor2d(ys, new Array(ys.length, 1));
-        await model.fit(xTensor, yTensor, { epochs: 14, batchSize: 8, verbose: 0 });
-        xTensor.dispose(); yTensor.dispose();
-        isReady = true;
+
+        const flat = new Float32Array(FLAT_DIM);
+        for (let py = 0; py < POOL_SIZE; py++) {
+          for (let px = 0; px < POOL_SIZE; px++) {
+            const fBase = (py * POOL_SIZE + px) * FILTERS;
+            const y0 = py * 2, x0 = px * 2;
+            for (let f = 0; f < FILTERS; f++) {
+              const v0 = conv[(y0 * 32 + x0) * FILTERS + f];
+              const v1 = conv[(y0 * 32 + x0 + 1) * FILTERS + f];
+              const v2 = conv[((y0 + 1) * 32 + x0) * FILTERS + f];
+              const v3 = conv[((y0 + 1) * 32 + x0 + 1) * FILTERS + f];
+              flat[fBase + f] = Math.max(v0, v1, v2, v3);
+            }
+          }
+        }
+
+        const hid = new Float32Array(HID_DIM);
+        let out = b2;
+        for (let h = 0; h < HID_DIM; h++) {
+          let sum = b1[h];
+          for (let i = 0; i < FLAT_DIM; i++) sum += flat[i] * W1[i * HID_DIM + h];
+          hid[h] = sum > 0 ? sum : 0;
+          out += hid[h] * W2[h];
+        }
+        const prob = 1 / (1 + Math.exp(-Math.max(-15, Math.min(15, out))));
+        return { prob, flat, hid };
       }
 
       function predictPatch(patchFloat32) {
-        if (!isReady || !model || typeof tf === 'undefined') return 0.5;
-        return tf.tidy(() => {
-          const input = tf.tensor4d(patchFloat32, new Array(1, 32, 32, 3));
-          const out = model.predict(input);
-          return out.dataSync()[0];
-        });
+        return forwardPass(patchFloat32).prob;
+      }
+
+      async function trainWithUserSamples() {
+        if (posSamples.length + negSamples.length < 1) return false;
+        initWeights();
+        const dataset = new Array();
+        for (const s of posSamples) dataset.push({ x: s, y: 1.0 });
+        for (const s of negSamples) dataset.push({ x: s, y: 0.0 });
+        const lr = 0.015;
+        for (let ep = 0; ep < 25; ep++) {
+          for (const item of dataset) {
+            const { prob, flat, hid } = forwardPass(item.x);
+            const err = prob - item.y;
+            for (let h = 0; h < HID_DIM; h++) {
+              const dHid = hid[h] > 0 ? (err * W2[h]) : 0;
+              W2[h] -= lr * err * hid[h];
+              b1[h] -= lr * dHid;
+              for (let i = 0; i < FLAT_DIM; i++) W1[i * HID_DIM + h] -= lr * dHid * flat[i];
+            }
+            b2 -= lr * err;
+          }
+        }
+        saveLocal();
+        return true;
       }
       function saveLocal() {
         try {
-          const compactPos = posSamples.slice(-40).map(s => Array.from(s).map(v => Number(v.toFixed(2))));
-          const compactNeg = negSamples.slice(-40).map(s => Array.from(s).map(v => Number(v.toFixed(2))));
-          localStorage.setItem(STORAGE_KEY, JSON.stringify({ pos: compactPos, neg: compactNeg }));
+          const cPos = posSamples.slice(-30).map(s => Array.from(s).map(v => Number(v.toFixed(2))));
+          const cNeg = negSamples.slice(-30).map(s => Array.from(s).map(v => Number(v.toFixed(2))));
+          localStorage.setItem(STORAGE_KEY, JSON.stringify({ pos: cPos, neg: cNeg }));
         } catch (e) {}
       }
 
@@ -352,20 +390,6 @@
           if (Array.isArray(p.pos)) posSamples = p.pos.map(a => new Float32Array(a));
           if (Array.isArray(p.neg)) negSamples = p.neg.map(a => new Float32Array(a));
         } catch (e) {}
-      }
-
-      async function trainWithUserSamples() {
-        if (!model || (posSamples.length + negSamples.length) < 1) return false;
-        await pretrainBaseCNN();
-        const xs = new Array(), ys = new Array();
-        for (const s of posSamples) { xs.push(s); ys.push(1); }
-        for (const s of negSamples) { xs.push(s); ys.push(0); }
-        const xTensor = tf.tensor4d(xs.flatMap(a => Array.from(a)), new Array(xs.length, 32, 32, 3));
-        const yTensor = tf.tensor2d(ys, new Array(ys.length, 1));
-        await model.fit(xTensor, yTensor, { epochs: 18, batchSize: 4, shuffle: true, verbose: 0 });
-        xTensor.dispose(); yTensor.dispose();
-        saveLocal();
-        return true;
       }
 
       async function trackAndFetchVisitors() {
@@ -400,17 +424,18 @@
       async function publishSamplesToCloud() {
         const cleanUrl = FIREBASE_DB_URL.replace(/\/$/, '');
         try {
-          const compactPos = posSamples.slice(-40).map(s => Array.from(s).map(v => Number(v.toFixed(2))));
-          const compactNeg = negSamples.slice(-40).map(s => Array.from(s).map(v => Number(v.toFixed(2))));
+          const cPos = posSamples.slice(-30).map(s => Array.from(s).map(v => Number(v.toFixed(2))));
+          const cNeg = negSamples.slice(-30).map(s => Array.from(s).map(v => Number(v.toFixed(2))));
           const res = await fetch(cleanUrl + '/cnn_dataset.json', {
             method: 'PUT', headers: { 'Content-Type': 'application/json' },
-            body: JSON.stringify({ pos: compactPos, neg: compactNeg, updatedAt: Date.now() })
+            body: JSON.stringify({ pos: cPos, neg: cNeg, updatedAt: Date.now() })
           });
           return res.ok;
         } catch (e) { return false; }
       }
 
       async function loadFromCloudAndInit() {
+        initWeights();
         loadLocal();
         const cleanUrl = FIREBASE_DB_URL.replace(/\/$/, '');
         try {
@@ -423,7 +448,6 @@
           }
         } catch (e) {}
         if (posSamples.length + negSamples.length > 0) await trainWithUserSamples();
-        else await pretrainBaseCNN();
       }
 
       async function fetchPendingQueue() {
@@ -463,10 +487,11 @@
       async function resetAll() {
         posSamples = new Array(); negSamples = new Array();
         localStorage.removeItem(STORAGE_KEY);
-        await pretrainBaseCNN();
+        initWeights();
         await publishSamplesToCloud();
       }
 
+      initWeights();
       return {
         loadFromCloudAndInit, predictPatch, trainWithUserSamples, trackAndFetchVisitors,
         submitToPendingQueue, publishSamplesToCloud, fetchPendingQueue, removePendingItem, addSample, resetAll,
@@ -474,6 +499,7 @@
         getPendingList: () => pendingItems
       };
     })();
+
     const video = document.getElementById('video'), canvas = document.getElementById('overlay'), ctx = canvas.getContext('2d');
     const offCanvas = document.createElement('canvas'), offCtx = offCanvas.getContext('2d', { willReadFrequently: true });
     const cnnCanvas = document.createElement('canvas'); cnnCanvas.width = 32; cnnCanvas.height = 32;
