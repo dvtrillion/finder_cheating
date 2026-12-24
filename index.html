@@ -76,7 +76,7 @@
       <div id="drawerHandle"><div class="handle-bar"></div></div>
       <div class="btn-group">
         <button id="toggleBtn" type="button">카메라 시작</button>
-        <button id="flashModeBtn" class="ramp" type="button">플래시: 점진 밝기</button>
+        <button id="flashModeBtn" class="ramp" type="button">플래시: 점진 펄스</button>
       </div>
       <div id="collapsibleArea">
         <div class="row">
@@ -88,7 +88,7 @@
           <input type="range" id="minConf" min="45" max="95" value="72" />
         </div>
         <div class="row">
-          <span id="intLabel">점진 밝기 순환 속도: <b id="intVal">350ms</b></span>
+          <span id="intLabel">펄스 순환 속도: <b id="intVal">350ms</b></span>
           <input type="range" id="interval" min="200" max="800" step="50" value="350" />
         </div>
         <div id="status">대기 중... 카메라 시작 후 노란 박스 안에 안경을 비추세요.</div>
@@ -119,12 +119,13 @@
     const intLabel = document.getElementById('intLabel');
 
     let isRunning = false, isBusyApplying = false, isRecording = false;
-    let mediaRecorder = null, recordedChunks = new Array();
+    let mediaRecorder = null, recordedChunks = [];
     let recStartTime = 0, recElapsedText = '00:00', flashMode = 'ramp';
-    let stream = null, track = null, torchOn = false, torchChangeTime = 0;
-    let strobeTimer = null, animFrameId = null, offBaseline = null;
-    let lastTargets = new Array(), lastDetectTime = 0, lastProcessTime = 0;
-    let rampStep = 0, touchStartY = 0;
+    let stream = null, track = null, torchOn = false, torchSupported = false, torchChangeTime = 0;
+    let strobeTimer = null, animFrameId = null, offBaseline = null, currGray = null;
+    let lastTargets = [], lastDetectTime = 0, lastProcessTime = 0;
+    let pulseStep = 0, touchStartY = 0;
+
     function pad2(n) { return String(n).padStart(2, '0'); }
     function getFormattedNow() {
       const d = new Date();
@@ -142,9 +143,9 @@
     updateClocks();
     setInterval(updateClocks, 250);
 
-    drawerHandle.addEventListener('touchstart', (e) => { touchStartY = e.touches.item(0).clientY; }, { passive: true });
+    drawerHandle.addEventListener('touchstart', (e) => { touchStartY = e.touches[0].clientY; }, { passive: true });
     drawerHandle.addEventListener('touchend', (e) => {
-      const deltaY = e.changedTouches.item(0).clientY - touchStartY;
+      const deltaY = e.changedTouches[0].clientY - touchStartY;
       if (deltaY > 20) uiPanel.classList.add('collapsed');
       else if (deltaY < -20) uiPanel.classList.remove('collapsed');
       else uiPanel.classList.toggle('collapsed');
@@ -155,13 +156,13 @@
     minConfInput.oninput = () => { document.getElementById('confVal').textContent = minConfInput.value + '%'; };
     intervalInput.oninput = () => {
       const val = intervalInput.value + 'ms';
-      intLabel.innerHTML = flashMode === 'flicker' ? '플래시 점멸 간격: <b id="intVal">' + val + '</b>' : '점진 밝기 순환 속도: <b id="intVal">' + val + '</b>';
+      intLabel.innerHTML = flashMode === 'flicker' ? '플래시 점멸 간격: <b id="intVal">' + val + '</b>' : '펄스 순환 속도: <b id="intVal">' + val + '</b>';
       if (isRunning) startFlashController();
     };
     flashModeBtn.onclick = () => {
       if (flashMode === 'flicker') {
-        flashMode = 'ramp'; flashModeBtn.textContent = '플래시: 점진 밝기'; flashModeBtn.classList.add('ramp');
-        intLabel.innerHTML = '점진 밝기 순환 속도: <b id="intVal">' + intervalInput.value + 'ms</b>';
+        flashMode = 'ramp'; flashModeBtn.textContent = '플래시: 점진 펄스'; flashModeBtn.classList.add('ramp');
+        intLabel.innerHTML = '펄스 순환 속도: <b id="intVal">' + intervalInput.value + 'ms</b>';
       } else {
         flashMode = 'flicker'; flashModeBtn.textContent = '플래시: 플리커'; flashModeBtn.classList.remove('ramp');
         intLabel.innerHTML = '플래시 점멸 간격: <b id="intVal">' + intervalInput.value + 'ms</b>';
@@ -173,7 +174,6 @@
       if (!isRunning) { statusEl.textContent = '먼저 [카메라 시작] 버튼을 눌러주세요.'; return; }
       if (isRecording) stopRecording(); else startRecording();
     };
-
     function fallbackDownload(blob, fileName) {
       const url = URL.createObjectURL(blob);
       const a = document.createElement('a');
@@ -188,13 +188,13 @@
         recCanvas.width = video.videoWidth || 1280;
         recCanvas.height = video.videoHeight || 720;
         const canvasStream = recCanvas.captureStream(25);
-        recordedChunks = new Array();
+        recordedChunks = [];
         let mimeType = '';
         if (MediaRecorder.isTypeSupported('video/mp4')) mimeType = 'video/mp4';
         else if (MediaRecorder.isTypeSupported('video/webm;codecs=vp9')) mimeType = 'video/webm;codecs=vp9';
         else if (MediaRecorder.isTypeSupported('video/webm')) mimeType = 'video/webm';
 
-        mediaRecorder = mimeType ? new MediaRecorder(canvasStream, { mimeType: mimeType }) : new MediaRecorder(canvasStream);
+        mediaRecorder = mimeType ? new MediaRecorder(canvasStream, { mimeType }) : new MediaRecorder(canvasStream);
         mediaRecorder.ondataavailable = (e) => { if (e.data && e.data.size > 0) recordedChunks.push(e.data); };
         mediaRecorder.onstop = async () => {
           const blobType = mimeType || 'video/mp4';
@@ -202,10 +202,10 @@
           const nowStr = new Date().toISOString().replace(/[:.]/g, '-').slice(0, 19);
           const fileName = 'glasses-detect-' + nowStr + '.' + ext;
           const blob = new Blob(recordedChunks, { type: blobType });
-          const file = new File(new Array(blob), fileName, { type: blobType });
-          if (navigator.canShare && navigator.canShare({ files: new Array(file) })) {
+          const file = new File([blob], fileName, { type: blobType });
+          if (navigator.canShare && navigator.canShare({ files: [file] })) {
             try {
-              await navigator.share({ files: new Array(file), title: 'AI 안경 검출 녹화 영상' });
+              await navigator.share({ files: [file], title: 'AI 안경 검출 녹화 영상' });
               statusEl.textContent = '공유 창에서 [비디오 저장]을 누르면 사진첩에 저장됩니다.';
               return;
             } catch (err) {
@@ -232,16 +232,59 @@
 
     toggleBtn.onclick = async () => { if (isRunning) stopCamera(); else await startCamera(); };
 
+    async function getRearCameraWithTorch() {
+      const initialStream = await navigator.mediaDevices.getUserMedia({
+        video: { facingMode: { ideal: 'environment' }, width: { ideal: 1280 }, height: { ideal: 720 } },
+        audio: false
+      });
+      const initialTrack = initialStream.getVideoTracks()[0];
+      const caps = initialTrack.getCapabilities ? initialTrack.getCapabilities() : {};
+      if (caps.torch) return initialStream;
+
+      const devices = await navigator.mediaDevices.enumerateDevices();
+      const videoDevices = devices.filter(d => d.kind === 'videoinput');
+      for (const dev of videoDevices) {
+        if (dev.deviceId === initialTrack.getSettings().deviceId) continue;
+        const label = (dev.label || '').toLowerCase();
+        if (label.includes('front') || label.includes('전면')) continue;
+        try {
+          const testStream = await navigator.mediaDevices.getUserMedia({
+            video: { deviceId: { exact: dev.deviceId }, width: { ideal: 1280 }, height: { ideal: 720 } },
+            audio: false
+          });
+          const testTrack = testStream.getVideoTracks()[0];
+          const testCaps = testTrack.getCapabilities ? testTrack.getCapabilities() : {};
+          if (testCaps.torch) {
+            initialStream.getTracks().forEach(t => t.stop());
+            return testStream;
+          }
+          testStream.getTracks().forEach(t => t.stop());
+        } catch (e) {}
+      }
+      return initialStream;
+    }
+
     async function startCamera() {
       try {
-        stream = await navigator.mediaDevices.getUserMedia({
-          video: { facingMode: { ideal: 'environment' }, width: { ideal: 1280 }, height: { ideal: 720 } },
-          audio: false
-        });
-        video.srcObject = stream; track = stream.getVideoTracks().at(0); isRunning = true;
+        stream = await getRearCameraWithTorch();
+        video.srcObject = stream;
+        await video.play();
+        track = stream.getVideoTracks()[0];
+        const caps = track.getCapabilities ? track.getCapabilities() : {};
+        torchSupported = Boolean(caps.torch);
+
+        isRunning = true;
         toggleBtn.textContent = '카메라 멈춤'; toggleBtn.classList.add('running');
-        await applyLowExposure(); startFlashController();
-        statusEl.textContent = '실시간 검출 중... 확률에 따라 녹색→빨간색으로 표시됩니다.';
+
+        await new Promise(r => setTimeout(r, 250));
+        await applyLowExposure();
+        if (torchSupported) {
+          await setTorchState(true);
+          startFlashController();
+          statusEl.textContent = '실시간 검출 중... 확률에 따라 녹색→빨간색으로 표시됩니다.';
+        } else {
+          statusEl.textContent = '플래시 미지원 렌즈로 감지됨 (조명 반사 모드로 동작 중)';
+        }
         animFrameId = requestAnimationFrame(processFrame);
       } catch (err) { statusEl.textContent = '카메라 접근 실패: HTTPS 및 권한을 확인하세요.'; }
     }
@@ -251,21 +294,21 @@
       isRunning = false;
       if (strobeTimer) { clearTimeout(strobeTimer); strobeTimer = null; }
       if (animFrameId) { cancelAnimationFrame(animFrameId); animFrameId = null; }
-      if (track) { try { track.applyConstraints({ advanced: new Array({ torch: false }) }); } catch (e) {} track.stop(); track = null; }
+      if (track) { try { track.applyConstraints({ advanced: [{ torch: false }] }); } catch (e) {} track.stop(); track = null; }
       if (stream) { stream.getTracks().forEach(t => t.stop()); stream = null; }
-      video.srcObject = null; torchOn = false; offBaseline = null; lastTargets = new Array();
+      video.srcObject = null; torchOn = false; offBaseline = null; currGray = null; lastTargets = [];
       ctx.clearRect(0, 0, canvas.width, canvas.height);
       toggleBtn.textContent = '카메라 시작'; toggleBtn.classList.remove('running');
       statusEl.textContent = '카메라가 정지되었습니다.';
     }
 
-    async function applyLowExposure(overrideEv = null) {
+    async function applyLowExposure() {
       if (!track || !track.getCapabilities || isBusyApplying) return;
       isBusyApplying = true;
       try {
         const caps = track.getCapabilities();
-        const baseEv = overrideEv !== null ? overrideEv : Number(expSlider.value);
-        const advanced = new Array();
+        const baseEv = Number(expSlider.value);
+        const advanced = [];
         if (caps.exposureCompensation) {
           const targetEv = Math.max(caps.exposureCompensation.min, Math.min(caps.exposureCompensation.max, baseEv));
           advanced.push({ exposureCompensation: targetEv });
@@ -281,40 +324,61 @@
     }
 
     async function setTorchState(on) {
-      if (!track || isBusyApplying) return;
-      isBusyApplying = true; torchOn = on; torchChangeTime = performance.now();
-      try { await track.applyConstraints({ advanced: new Array({ torch: on }) }); } catch (e) {}
+      if (!track || !torchSupported || isBusyApplying) return;
+      isBusyApplying = true;
+      try {
+        await track.applyConstraints({ advanced: [{ torch: on }] });
+        torchOn = on;
+        torchChangeTime = performance.now();
+      } catch (e) {}
       isBusyApplying = false;
     }
 
     function startFlashController() {
       if (strobeTimer) clearTimeout(strobeTimer);
-      rampStep = 0;
-      const waveLevels = new Array(0.0, 0.2, 0.45, 0.75, 1.0, 0.75, 0.45, 0.2);
+      pulseStep = 0;
+      const pulseDurations =;
       const tick = async () => {
-        if (!isRunning || !track) return;
-        const stepMs = Number(intervalInput.value);
+        if (!isRunning || !track || !torchSupported) return;
+        const baseStepMs = Number(intervalInput.value);
         if (flashMode === 'flicker') {
           await setTorchState(!torchOn);
+          if (isRunning) strobeTimer = setTimeout(tick, Math.max(150, Math.round(baseStepMs * 0.65)));
         } else {
-          if (!torchOn) await setTorchState(true);
-          const level = waveLevels.at(rampStep);
-          const baseEv = Number(expSlider.value);
-          if (level === 0) { torchChangeTime = performance.now(); await applyLowExposure(baseEv); }
-          else { await applyLowExposure(Math.min(0, baseEv + (level * 1.4))); }
-          rampStep = (rampStep + 1) % waveLevels.length;
+          if (!torchOn) {
+            await setTorchState(true);
+            const onTime = Math.round(pulseDurations[pulseStep] * (baseStepMs / 350));
+            pulseStep = (pulseStep + 1) % pulseDurations.length;
+            if (isRunning) strobeTimer = setTimeout(tick, Math.max(120, onTime));
+          } else {
+            await setTorchState(false);
+            if (isRunning) strobeTimer = setTimeout(tick, Math.max(130, Math.round(baseStepMs * 0.45)));
+          }
         }
-        if (isRunning) strobeTimer = setTimeout(tick, Math.max(120, Math.round(stepMs * 0.6)));
       };
-      strobeTimer = setTimeout(tick, 80);
+      strobeTimer = setTimeout(tick, 100);
     }
-    function getGuideRect(w, h) {
+    function getGuideRect(vw, vh) {
+      const screenW = window.innerWidth || vw;
+      const screenH = window.innerHeight || vh;
+      const videoRatio = vw / vh;
+      const screenRatio = screenW / screenH;
+
+      let visibleW = vw, visibleH = vh, offsetX = 0, offsetY = 0;
+      if (videoRatio > screenRatio) {
+        visibleW = vh * screenRatio;
+        offsetX = (vw - visibleW) / 2;
+      } else {
+        visibleH = vw / screenRatio;
+        offsetY = (vh - visibleH) / 2;
+      }
+
       const uiRect = uiPanel.getBoundingClientRect();
-      const screenH = window.innerHeight || h;
       const visibleBottomRatio = Math.max(0.35, Math.min(1, uiRect.top / screenH));
-      const visibleCenterY = (h * visibleBottomRatio) / 2;
-      const boxW = Math.round(w * 0.72), boxH = Math.round(h * 0.34);
-      const bx = Math.round((w - boxW) / 2), by = Math.max(16, Math.round(visibleCenterY - boxH / 2));
+      const boxW = Math.round(visibleW * 0.74);
+      const boxH = Math.round(visibleH * 0.32);
+      const bx = Math.round(offsetX + (visibleW - boxW) / 2);
+      const by = Math.max(Math.round(offsetY + 20), Math.round(offsetY + (visibleH * visibleBottomRatio - boxH) / 2));
       return { bx, by, boxW, boxH };
     }
 
@@ -330,9 +394,9 @@
 
     function drawOverlay(w, h, guide, targets) {
       ctx.clearRect(0, 0, w, h);
-      ctx.strokeStyle = 'rgba(255, 214, 10, 0.8)'; ctx.lineWidth = 3;
-      ctx.setLineDash(new Array(12, 8)); ctx.strokeRect(guide.bx, guide.by, guide.boxW, guide.boxH);
-      ctx.setLineDash(new Array());
+      ctx.strokeStyle = 'rgba(255, 214, 10, 0.85)'; ctx.lineWidth = 3;
+      ctx.setLineDash([12, 8]); ctx.strokeRect(guide.bx, guide.by, guide.boxW, guide.boxH);
+      ctx.setLineDash([]);
 
       for (const t of targets) {
         const style = getConfidenceStyle(t.conf);
@@ -408,7 +472,6 @@
       }
       recCtx.restore();
     }
-
     function processFrame(now) {
       if (!isRunning) return;
       animFrameId = requestAnimationFrame(processFrame);
@@ -420,59 +483,89 @@
       if (canvas.width !== vw || canvas.height !== vh) { canvas.width = vw; canvas.height = vh; }
 
       const scale = 0.5, sw = Math.floor(vw * scale), sh = Math.floor(vh * scale);
-      if (offCanvas.width !== sw || offCanvas.height !== sh) { offCanvas.width = sw; offCanvas.height = sh; offBaseline = null; }
+      if (offCanvas.width !== sw || offCanvas.height !== sh) {
+        offCanvas.width = sw; offCanvas.height = sh;
+        offBaseline = null;
+        currGray = new Uint8Array(sw * sh);
+      }
 
       offCtx.drawImage(video, 0, 0, sw, sh);
       const data = offCtx.getImageData(0, 0, sw, sh).data;
-      const currGray = new Uint8Array(sw * sh);
-      for (let i = 0, j = 0; i < data.length; i += 4, j++) {
-        currGray.set(Uint8Array.of((data.at(i) + data.at(i + 1) + data.at(i + 2)) / 3), j);
+      const pixelCount = sw * sh;
+      if (!currGray || currGray.length !== pixelCount) currGray = new Uint8Array(pixelCount);
+
+      for (let i = 0, j = 0; j < pixelCount; i += 4, j++) {
+        currGray[j] = (data[i] + data[i + 1] + data[i + 2]) / 3;
       }
 
       const fullGuide = getGuideRect(vw, vh);
       const elapsed = now - torchChangeTime;
-      if ((!torchOn && elapsed > 80) || (flashMode === 'ramp' && rampStep === 1 && elapsed > 60)) offBaseline = currGray;
 
-      if (torchOn && elapsed > 70 && offBaseline && offBaseline.length === currGray.length) {
-        const candidates = new Array();
+      if ((!torchOn && elapsed > 75) || (!torchSupported && !offBaseline)) {
+        if (!offBaseline || offBaseline.length !== pixelCount) offBaseline = new Uint8Array(pixelCount);
+        offBaseline.set(currGray);
+      }
+
+      const canDetect = (torchOn && elapsed > 65) || !torchSupported;
+      if (canDetect && offBaseline && offBaseline.length === pixelCount) {
+        const candidates = [];
         const minThreshold = Number(minConfInput.value);
         const startX = Math.max(6, Math.floor(fullGuide.bx * scale));
         const endX = Math.min(sw - 6, Math.floor((fullGuide.bx + fullGuide.boxW) * scale));
         const startY = Math.max(6, Math.floor(fullGuide.by * scale));
         const endY = Math.min(sh - 6, Math.floor((fullGuide.by + fullGuide.boxH) * scale));
 
-        for (let y = startY; y < endY; y += 1) {
-          for (let x = startX; x < endX; x += 1) {
-            const idx = y * sw + x;
-            const center = currGray.at(idx), diff = center - offBaseline.at(idx);
-            if (center > 175 && diff > 40) {
-              const n1 = currGray.at((y - 2) * sw + x), n2 = currGray.at((y + 2) * sw + x);
-              const n3 = currGray.at(y * sw + (x - 2)), n4 = currGray.at(y * sw + (x + 2));
-              const maxNear = Math.max(n1, n2, n3, n4), avgNear = (n1 + n2 + n3 + n4) / 4;
+        for (let y = startY; y < endY; y++) {
+          const rowOffset = y * sw;
+          const up2 = (y - 2) * sw, dn2 = (y + 2) * sw;
+          const up4 = (y - 4) * sw, dn4 = (y + 4) * sw;
+
+          for (let x = startX; x < endX; x++) {
+            const idx = rowOffset + x;
+            const center = currGray[idx];
+            const diff = center - offBaseline[idx];
+
+            if (center > 175 && diff > 42) {
+              const n1 = currGray[up2 + x], n2 = currGray[dn2 + x];
+              const n3 = currGray[rowOffset + (x - 2)], n4 = currGray[rowOffset + (x + 2)];
+              const n5 = currGray[up2 + (x - 2)], n6 = currGray[up2 + (x + 2)];
+              const n7 = currGray[dn2 + (x - 2)], n8 = currGray[dn2 + (x + 2)];
+
+              const maxNear = Math.max(n1, n2, n3, n4, n5, n6, n7, n8);
+              const avgNear = (n1 + n2 + n3 + n4 + n5 + n6 + n7 + n8) / 8;
               const peakDrop = center - avgNear;
-              if (peakDrop < 45 || maxNear > center - 20) continue;
 
-              const farAvg = (currGray.at((y - 4) * sw + x) + currGray.at((y + 4) * sw + x) + currGray.at(y * sw + (x - 4)) + currGray.at(y * sw + (x + 4))) / 4;
-              if (farAvg > 155) continue;
+              if (peakDrop < 48 || maxNear > center - 22) continue;
 
-              const confidence = Math.min(99, Math.round(Math.min(peakDrop / 115, 1) * 45 + Math.min(diff / 105, 1) * 35 + (center / 255) * 20));
-              if (confidence >= minThreshold) candidates.push({ x: Math.round(x / scale), y: Math.round(y / scale), conf: confidence });
+              const farAvg = (currGray[up4 + x] + currGray[dn4 + x] + currGray[rowOffset + (x - 4)] + currGray[rowOffset + (x + 4)]) / 4;
+              if (farAvg > 150) continue;
+
+              const confidence = Math.min(99, Math.round(
+                Math.min(peakDrop / 115, 1) * 45 +
+                Math.min(diff / 105, 1) * 35 +
+                (center / 255) * 20
+              ));
+
+              if (confidence >= minThreshold) {
+                candidates.push({ x: Math.round(x / scale), y: Math.round(y / scale), conf: confidence });
+              }
             }
           }
         }
 
         if (candidates.length > 0) {
           candidates.sort((a, b) => b.conf - a.conf);
-          const filtered = new Array();
+          const filtered = [];
           for (const c of candidates) {
             if (!filtered.some(f => Math.hypot(f.x - c.x, f.y - c.y) < 35)) filtered.push(c);
             if (filtered.length >= 3) break;
           }
-          lastTargets = filtered; lastDetectTime = now;
+          lastTargets = filtered;
+          lastDetectTime = now;
         }
       }
 
-      const activeTargets = (lastTargets.length > 0 && now - lastDetectTime < 350) ? lastTargets : new Array();
+      const activeTargets = (lastTargets.length > 0 && now - lastDetectTime < 350) ? lastTargets : [];
       drawOverlay(vw, vh, fullGuide, activeTargets);
 
       if (isRecording) {
