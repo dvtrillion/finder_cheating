@@ -3,12 +3,19 @@
 <head>
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no, viewport-fit=cover" />
-  <title>AI 스마트 안경 실시간 검출기</title>
+  <title>AI 스마트 안경 실시간 검출기 v.1.0.1</title>
   <style>
     * { box-sizing: border-box; -webkit-tap-highlight-color: transparent; }
     body { margin: 0; background: #000; color: #fff; font-family: -apple-system, BlinkMacSystemFont, sans-serif; overflow: hidden; width: 100vw; height: 100dvh; }
     #container { position: relative; width: 100%; height: 100dvh; }
     video, canvas { position: absolute; top: 0; left: 0; width: 100%; height: 100%; object-fit: cover; }
+    #versionBadge {
+      position: absolute; top: max(12px, env(safe-area-inset-top)); left: 14px;
+      background: rgba(15, 15, 18, 0.78); backdrop-filter: blur(6px); -webkit-backdrop-filter: blur(6px);
+      color: #34c759; font-variant-numeric: tabular-nums; font-size: 13px; font-weight: 800;
+      padding: 6px 11px; border-radius: 999px; border: 1px solid rgba(52, 199, 89, 0.4);
+      z-index: 12; white-space: nowrap; pointer-events: none;
+    }
     #clockOverlay {
       position: absolute; top: max(12px, env(safe-area-inset-top)); left: 50%; transform: translateX(-50%);
       background: rgba(15, 15, 18, 0.78); backdrop-filter: blur(6px); -webkit-backdrop-filter: blur(6px);
@@ -60,11 +67,11 @@
     #status { font-size: 13px; line-height: 1.4; color: #ffd60a; margin-top: 12px; padding-top: 10px; border-top: 1px solid rgba(255, 255, 255, 0.12); }
   </style>
 </head>
-
 <body>
   <div id="container">
     <video id="video" playsinline autoplay muted></video>
     <canvas id="overlay"></canvas>
+    <div id="versionBadge">v.1.0.1</div>
     <div id="clockOverlay">2026-00-00 00:00:00</div>
     <button id="recBtn" type="button">
       <svg viewBox="0 0 24 24" width="24" height="24" fill="currentColor">
@@ -85,18 +92,19 @@
           <input type="range" id="expSlider" min="-3" max="0" step="0.2" value="-2.6" />
         </div>
         <div class="row">
-          <span>검출 표시 기준: <b id="confVal">72%</b></span>
-          <input type="range" id="minConf" min="45" max="95" value="72" />
+          <span>검출 표시 기준: <b id="confVal">68%</b></span>
+          <input type="range" id="minConf" min="45" max="95" value="68" />
         </div>
         <div class="row">
-          <span id="intLabel">펄스 순환 속도: <b id="intVal">350ms</b></span>
-          <input type="range" id="interval" min="200" max="800" step="50" value="350" />
+          <span id="intLabel">고속 펄스 주기: <b id="intVal">50ms (20Hz)</b></span>
+          <input type="range" id="interval" min="40" max="300" step="10" value="50" />
         </div>
         <div id="status">대기 중... 카메라 시작 후 노란 박스 안에 안경을 비추세요.</div>
       </div>
     </div>
   </div>
   <script>
+    const APP_VERSION = 'v.1.0.1';
     const video = document.getElementById('video');
     const canvas = document.getElementById('overlay');
     const ctx = canvas.getContext('2d');
@@ -120,11 +128,11 @@
     const intLabel = document.getElementById('intLabel');
 
     let isRunning = false, isBusyApplying = false, isRecording = false;
-    let mediaRecorder = null, recordedChunks = [];
+    let mediaRecorder = null, recordedChunks = new Array();
     let recStartTime = 0, recElapsedText = '00:00', flashMode = 'ramp';
     let stream = null, track = null, torchOn = false, torchSupported = false, torchChangeTime = 0;
     let strobeTimer = null, animFrameId = null, offBaseline = null, currGray = null;
-    let lastTargets = [], lastDetectTime = 0, lastProcessTime = 0;
+    let lastTargets = new Array(), lastDetectTime = 0, lastProcessTime = 0;
     let pulseStep = 0, touchStartY = 0;
 
     function pad2(n) { return String(n).padStart(2, '0'); }
@@ -144,9 +152,9 @@
     updateClocks();
     setInterval(updateClocks, 250);
 
-    drawerHandle.addEventListener('touchstart', (e) => { touchStartY = e.touches[0].clientY; }, { passive: true });
+    drawerHandle.addEventListener('touchstart', (e) => { touchStartY = e.touches.item(0).clientY; }, { passive: true });
     drawerHandle.addEventListener('touchend', (e) => {
-      const deltaY = e.changedTouches[0].clientY - touchStartY;
+      const deltaY = e.changedTouches.item(0).clientY - touchStartY;
       if (deltaY > 20) uiPanel.classList.add('collapsed');
       else if (deltaY < -20) uiPanel.classList.remove('collapsed');
       else uiPanel.classList.toggle('collapsed');
@@ -156,17 +164,24 @@
     expSlider.oninput = async () => { document.getElementById('expVal').textContent = expSlider.value + ' EV'; await applyLowExposure(); };
     minConfInput.oninput = () => { document.getElementById('confVal').textContent = minConfInput.value + '%'; };
     intervalInput.oninput = () => {
-      const val = intervalInput.value + 'ms';
-      intLabel.innerHTML = flashMode === 'flicker' ? '플래시 점멸 간격: <b id="intVal">' + val + '</b>' : '펄스 순환 속도: <b id="intVal">' + val + '</b>';
+      const ms = Number(intervalInput.value);
+      const hz = Math.round(1000 / ms);
+      const val = ms + 'ms (' + hz + 'Hz)';
+      intLabel.innerHTML = flashMode === 'flicker'
+        ? '플리커 점멸 주기: <b id="intVal">' + val + '</b>'
+        : '고속 펄스 주기: <b id="intVal">' + val + '</b>';
       if (isRunning) startFlashController();
     };
     flashModeBtn.onclick = () => {
+      const ms = Number(intervalInput.value);
+      const hz = Math.round(1000 / ms);
+      const val = ms + 'ms (' + hz + 'Hz)';
       if (flashMode === 'flicker') {
         flashMode = 'ramp'; flashModeBtn.textContent = '플래시: 점진 펄스'; flashModeBtn.classList.add('ramp');
-        intLabel.innerHTML = '펄스 순환 속도: <b id="intVal">' + intervalInput.value + 'ms</b>';
+        intLabel.innerHTML = '고속 펄스 주기: <b id="intVal">' + val + '</b>';
       } else {
         flashMode = 'flicker'; flashModeBtn.textContent = '플래시: 플리커'; flashModeBtn.classList.remove('ramp');
-        intLabel.innerHTML = '플래시 점멸 간격: <b id="intVal">' + intervalInput.value + 'ms</b>';
+        intLabel.innerHTML = '플리커 점멸 주기: <b id="intVal">' + val + '</b>';
       }
       if (isRunning) startFlashController();
     };
@@ -175,7 +190,6 @@
       if (!isRunning) { statusEl.textContent = '먼저 [카메라 시작] 버튼을 눌러주세요.'; return; }
       if (isRecording) stopRecording(); else startRecording();
     };
-
     function fallbackDownload(blob, fileName) {
       const url = URL.createObjectURL(blob);
       const a = document.createElement('a');
@@ -189,7 +203,7 @@
       try {
         recCanvas.width = video.videoWidth || 1280;
         recCanvas.height = video.videoHeight || 720;
-        const canvasStream = recCanvas.captureStream(25);
+        const canvasStream = recCanvas.captureStream(30);
         recordedChunks = new Array();
         let mimeType = '';
         if (MediaRecorder.isTypeSupported('video/mp4')) mimeType = 'video/mp4';
@@ -236,7 +250,7 @@
 
     async function getRearCameraWithTorch() {
       const initialStream = await navigator.mediaDevices.getUserMedia({
-        video: { facingMode: { ideal: 'environment' }, width: { ideal: 1280 }, height: { ideal: 720 } },
+        video: { facingMode: { ideal: 'environment' }, width: { ideal: 1280 }, height: { ideal: 720 }, frameRate: { ideal: 30 } },
         audio: false
       });
       const initialTrack = initialStream.getVideoTracks().at(0);
@@ -251,7 +265,7 @@
         if (label.includes('front') || label.includes('전면')) continue;
         try {
           const testStream = await navigator.mediaDevices.getUserMedia({
-            video: { deviceId: { exact: dev.deviceId }, width: { ideal: 1280 }, height: { ideal: 720 } },
+            video: { deviceId: { exact: dev.deviceId }, width: { ideal: 1280 }, height: { ideal: 720 }, frameRate: { ideal: 30 } },
             audio: false
           });
           const testTrack = testStream.getVideoTracks().at(0);
@@ -278,12 +292,12 @@
         isRunning = true;
         toggleBtn.textContent = '카메라 멈춤'; toggleBtn.classList.add('running');
 
-        await new Promise(r => setTimeout(r, 250));
+        await new Promise(r => setTimeout(r, 200));
         await applyLowExposure();
         if (torchSupported) {
           await setTorchState(true);
           startFlashController();
-          statusEl.textContent = '실시간 검출 중... 확률에 따라 녹색→빨간색으로 표시됩니다.';
+          statusEl.textContent = '실시간 검출 중... 초당 20회 고속 펄스로 탐색합니다.';
         } else {
           statusEl.textContent = '플래시 미지원 렌즈로 감지됨 (조명 반사 모드로 동작 중)';
         }
@@ -326,7 +340,8 @@
     }
 
     async function setTorchState(on) {
-      if (!track || !torchSupported || isBusyApplying) return;
+      if (!track || !torchSupported) return;
+      if (isBusyApplying) return;
       isBusyApplying = true;
       try {
         await track.applyConstraints({ advanced: new Array({ torch: on }) });
@@ -336,31 +351,35 @@
       isBusyApplying = false;
     }
 
+    // 초당 약 20회(기본 50ms) 고속 점진 펄스 컨트롤러
     function startFlashController() {
       if (strobeTimer) clearTimeout(strobeTimer);
       pulseStep = 0;
-      const pulseDurations = new Array(130, 220, 340, 480, 340, 220);
+      // 배수 패턴: 1배(50ms) -> 1.5배(75ms) -> 2배(100ms) -> 2.5배(125ms) -> 1.5배 -> 1배
+      const pulseMultipliers = new Array(1.0, 1.5, 2.0, 2.5, 1.5, 1.0);
       const tick = async () => {
         if (!isRunning || !track || !torchSupported) return;
-        const baseStepMs = Number(intervalInput.value);
+        const baseMs = Number(intervalInput.value); // 기본 50ms (초당 20회)
         if (flashMode === 'flicker') {
           await setTorchState(!torchOn);
-          if (isRunning) strobeTimer = setTimeout(tick, Math.max(150, Math.round(baseStepMs * 0.65)));
+          if (isRunning) strobeTimer = setTimeout(tick, Math.max(40, baseMs));
         } else {
           if (!torchOn) {
             await setTorchState(true);
-            const onTime = Math.round(pulseDurations.at(pulseStep) * (baseStepMs / 350));
-            pulseStep = (pulseStep + 1) % pulseDurations.length;
-            if (isRunning) strobeTimer = setTimeout(tick, Math.max(120, onTime));
+            const mult = pulseMultipliers.at(pulseStep);
+            pulseStep = (pulseStep + 1) % pulseMultipliers.length;
+            const onDelay = Math.max(45, Math.round(baseMs * mult));
+            if (isRunning) strobeTimer = setTimeout(tick, onDelay);
           } else {
             await setTorchState(false);
-            if (isRunning) strobeTimer = setTimeout(tick, Math.max(130, Math.round(baseStepMs * 0.45)));
+            // 기준 프레임(OFF) 확보를 위한 최소 암전 시간 보장
+            const offDelay = Math.max(50, baseMs);
+            if (isRunning) strobeTimer = setTimeout(tick, offDelay);
           }
         }
       };
-      strobeTimer = setTimeout(tick, 100);
+      strobeTimer = setTimeout(tick, 60);
     }
-
     function getGuideRect(vw, vh) {
       const screenW = window.innerWidth || vw;
       const screenH = window.innerHeight || vh;
@@ -398,8 +417,8 @@
     function drawOverlay(w, h, guide, targets) {
       ctx.clearRect(0, 0, w, h);
       ctx.strokeStyle = 'rgba(255, 214, 10, 0.85)'; ctx.lineWidth = 3;
-      ctx.setLineDash([12, 8]); ctx.strokeRect(guide.bx, guide.by, guide.boxW, guide.boxH);
-      ctx.setLineDash([]);
+      ctx.setLineDash(new Array(12, 8)); ctx.strokeRect(guide.bx, guide.by, guide.boxW, guide.boxH);
+      ctx.setLineDash(new Array());
 
       for (const t of targets) {
         const style = getConfidenceStyle(t.conf);
@@ -428,13 +447,21 @@
       const panelX = padX, panelY = vh - panelH - Math.round(vh * 0.02);
 
       recCtx.save();
+      const verFont = Math.max(13, Math.round(vw * 0.027));
+      recCtx.font = '800 ' + verFont + 'px -apple-system, sans-serif';
+      const verW = recCtx.measureText(APP_VERSION).width + 22, verH = Math.round(verFont * 1.85);
+      recCtx.fillStyle = 'rgba(15, 15, 18, 0.78)';
+      recCtx.beginPath(); recCtx.roundRect(Math.round(vw * 0.035), Math.round(vh * 0.022), verW, verH, 999); recCtx.fill();
+      recCtx.fillStyle = '#34c759'; recCtx.textAlign = 'center'; recCtx.textBaseline = 'middle';
+      recCtx.fillText(APP_VERSION, Math.round(vw * 0.035) + verW / 2, Math.round(vh * 0.022) + verH / 2);
+
       const clockText = getFormattedNow();
       const clockFont = Math.max(14, Math.round(vw * 0.03));
       recCtx.font = 'bold ' + clockFont + 'px -apple-system, sans-serif';
       const clockW = recCtx.measureText(clockText).width + 32, clockH = Math.round(clockFont * 1.9);
       recCtx.fillStyle = 'rgba(15, 15, 18, 0.78)';
       recCtx.beginPath(); recCtx.roundRect((vw - clockW) / 2, Math.round(vh * 0.022), clockW, clockH, 999); recCtx.fill();
-      recCtx.fillStyle = '#f4f4f5'; recCtx.textAlign = 'center'; recCtx.textBaseline = 'middle';
+      recCtx.fillStyle = '#f4f4f5';
       recCtx.fillText(clockText, vw / 2, Math.round(vh * 0.022) + clockH / 2);
 
       const timerText = '● REC ' + recElapsedText;
@@ -469,17 +496,41 @@
         const rowStartY = btnY + btnH + Math.round(vh * 0.03), rowGap = Math.round(vh * 0.036);
         recCtx.fillText('카메라 노출: ' + expSlider.value + ' EV', panelX + gap + 4, rowStartY);
         recCtx.fillText('검출 표시 기준: ' + minConfInput.value + '%', panelX + gap + 4, rowStartY + rowGap);
-        recCtx.fillText('순환 속도: ' + intervalInput.value + 'ms', panelX + gap + 4, rowStartY + rowGap * 2);
+        recCtx.fillText('펄스 주기: ' + intervalInput.value + 'ms', panelX + gap + 4, rowStartY + rowGap * 2);
         recCtx.fillStyle = '#ffd60a'; recCtx.textAlign = 'center';
         recCtx.fillText(statusEl.textContent, vw / 2, panelY + panelH - Math.round(vh * 0.022));
       }
       recCtx.restore();
     }
+    function evaluateRing(gray, sw, x, y, r, center) {
+      const up = (y - r) * sw, dn = (y + r) * sw, row = y * sw;
+      const n1 = gray[up + x], n2 = gray[dn + x];
+      const n3 = gray[row + (x - r)], n4 = gray[row + (x + r)];
+      const n5 = gray[up + (x - r)], n6 = gray[up + (x + r)];
+      const n7 = gray[dn + (x - r)], n8 = gray[dn + (x + r)];
+
+      const limit = center - 24;
+      let darkCount = 0;
+      if (n1 <= limit) darkCount++;
+      if (n2 <= limit) darkCount++;
+      if (n3 <= limit) darkCount++;
+      if (n4 <= limit) darkCount++;
+      if (n5 <= limit) darkCount++;
+      if (n6 <= limit) darkCount++;
+      if (n7 <= limit) darkCount++;
+      if (n8 <= limit) darkCount++;
+
+      // 8방향 중 최소 6방향 이상이 어두우면 점 광원으로 인정 (약간의 손떨림/번짐 허용)
+      if (darkCount < 6) return 0;
+
+      const avgNear = (n1 + n2 + n3 + n4 + n5 + n6 + n7 + n8) / 8;
+      return center - avgNear;
+    }
 
     function processFrame(now) {
       if (!isRunning) return;
       animFrameId = requestAnimationFrame(processFrame);
-      if (now - lastProcessTime < 40) return;
+      if (now - lastProcessTime < 33) return;
       lastProcessTime = now;
       if (video.readyState !== video.HAVE_ENOUGH_DATA) return;
 
@@ -505,48 +556,47 @@
       const fullGuide = getGuideRect(vw, vh);
       const elapsed = now - torchChangeTime;
 
-      if ((!torchOn && elapsed > 75) || (!torchSupported && !offBaseline)) {
+      // 고속 점멸에 맞춰 기준 프레임 갱신 대기 시간 단축 (42ms)
+      if ((!torchOn && elapsed > 42) || (!torchSupported && !offBaseline)) {
         if (!offBaseline || offBaseline.length !== pixelCount) offBaseline = new Uint8Array(pixelCount);
         offBaseline.set(currGray);
       }
 
-      const canDetect = (torchOn && elapsed > 65) || !torchSupported;
+      const canDetect = (torchOn && elapsed > 38) || !torchSupported;
       if (canDetect && offBaseline && offBaseline.length === pixelCount) {
-        const candidates = [];
+        const candidates = new Array();
         const minThreshold = Number(minConfInput.value);
-        const startX = Math.max(6, Math.floor(fullGuide.bx * scale));
-        const endX = Math.min(sw - 6, Math.floor((fullGuide.bx + fullGuide.boxW) * scale));
-        const startY = Math.max(6, Math.floor(fullGuide.by * scale));
-        const endY = Math.min(sh - 6, Math.floor((fullGuide.by + fullGuide.boxH) * scale));
+        const startX = Math.max(8, Math.floor(fullGuide.bx * scale));
+        const endX = Math.min(sw - 8, Math.floor((fullGuide.bx + fullGuide.boxW) * scale));
+        const startY = Math.max(8, Math.floor(fullGuide.by * scale));
+        const endY = Math.min(sh - 8, Math.floor((fullGuide.by + fullGuide.boxH) * scale));
 
         for (let y = startY; y < endY; y++) {
           const rowOffset = y * sw;
-          const up2 = (y - 2) * sw, dn2 = (y + 2) * sw;
-          const up4 = (y - 4) * sw, dn4 = (y + 4) * sw;
+          const up6 = (y - 6) * sw, dn6 = (y + 6) * sw;
 
           for (let x = startX; x < endX; x++) {
             const idx = rowOffset + x;
             const center = currGray[idx];
             const diff = center - offBaseline[idx];
 
-            if (center > 175 && diff > 42) {
-              const n1 = currGray[up2 + x], n2 = currGray[dn2 + x];
-              const n3 = currGray[rowOffset + (x - 2)], n4 = currGray[rowOffset + (x + 2)];
-              const n5 = currGray[up2 + (x - 2)], n6 = currGray[up2 + (x + 2)];
-              const n7 = currGray[dn2 + (x - 2)], n8 = currGray[dn2 + (x + 2)];
+            // 1차 관문: 밝기 기준을 160 / 반사 변화량 34로 완화하여 감지율 향상
+            if (center > 160 && diff > 34) {
+              // 2차 관문: 근거리(반경 5px) 및 중거리(반경 3px) 8방향 중 더 선명한 대비 선택
+              const drop3 = evaluateRing(currGray, sw, x, y, 3, center);
+              const drop5 = evaluateRing(currGray, sw, x, y, 5, center);
+              const peakDrop = Math.max(drop3, drop5);
 
-              const maxNear = Math.max(n1, n2, n3, n4, n5, n6, n7, n8);
-              const avgNear = (n1 + n2 + n3 + n4 + n5 + n6 + n7 + n8) / 8;
-              const peakDrop = center - avgNear;
+              if (peakDrop < 36) continue;
 
-              if (peakDrop < 48 || maxNear > center - 22) continue;
+              // 3차 관문: 6픽셀 외곽 배경이 하얗게 날아간 영역 제외
+              const farAvg = (currGray[up6 + x] + currGray[dn6 + x] + currGray[rowOffset + (x - 6)] + currGray[rowOffset + (x + 6)]) / 4;
+              if (farAvg > 160) continue;
 
-              const farAvg = (currGray[up4 + x] + currGray[dn4 + x] + currGray[rowOffset + (x - 4)] + currGray[rowOffset + (x + 4)]) / 4;
-              if (farAvg > 150) continue;
-
+              // 신뢰도 가중치 재조정: 반사 변화량(diff) 비중 강화
               const confidence = Math.min(99, Math.round(
-                Math.min(peakDrop / 115, 1) * 45 +
-                Math.min(diff / 105, 1) * 35 +
+                Math.min(peakDrop / 95, 1) * 40 +
+                Math.min(diff / 85, 1) * 40 +
                 (center / 255) * 20
               ));
 
@@ -559,7 +609,7 @@
 
         if (candidates.length > 0) {
           candidates.sort((a, b) => b.conf - a.conf);
-          const filtered = [];
+          const filtered = new Array();
           for (const c of candidates) {
             if (!filtered.some(f => Math.hypot(f.x - c.x, f.y - c.y) < 35)) filtered.push(c);
             if (filtered.length >= 3) break;
@@ -569,7 +619,7 @@
         }
       }
 
-      const activeTargets = (lastTargets.length > 0 && now - lastDetectTime < 350) ? lastTargets : [];
+      const activeTargets = (lastTargets.length > 0 && now - lastDetectTime < 350) ? lastTargets : new Array();
       drawOverlay(vw, vh, fullGuide, activeTargets);
 
       if (isRecording) {
@@ -582,4 +632,3 @@
   </script>
 </body>
 </html>
-
