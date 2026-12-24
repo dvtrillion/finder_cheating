@@ -31,9 +31,7 @@
       padding: 6px 11px; border-radius: 999px; border: 1px solid rgba(255, 255, 255, 0.25);
       z-index: 15; white-space: nowrap; cursor: pointer;
     }
-    #adminEntryBtn.active {
-      background: rgba(2, 132, 199, 0.92); color: #ffffff; border-color: #7dd3fc;
-    }
+    #adminEntryBtn.active { background: rgba(2, 132, 199, 0.92); color: #ffffff; border-color: #7dd3fc; }
     #recBtn {
       position: absolute; right: 16px; top: 34%; transform: translateY(-50%);
       width: 66px; height: 66px; min-height: 66px; border-radius: 50%;
@@ -75,8 +73,6 @@
     #ui.collapsed #collapsibleArea { max-height: 0; opacity: 0; margin-top: 0; pointer-events: none; }
     .row { display: flex; justify-content: space-between; align-items: center; font-size: 13px; margin-top: 8px; gap: 8px; }
     input[type="range"] { width: 46%; height: 26px; accent-color: #34c759; }
-
-    /* 관리자 로그인 시에만 노출되는 전용 패널 */
     #adminPanel {
       display: none; margin-top: 10px; padding: 9px; border-radius: 12px;
       background: rgba(2, 132, 199, 0.14); border: 1px solid rgba(56, 189, 248, 0.35);
@@ -90,16 +86,12 @@
     .admin-tabs button.selected { background: #0284c7; color: #fff; border-color: #7dd3fc; }
     .admin-stat { font-size: 11.5px; color: #7dd3fc; margin-bottom: 7px; font-weight: 700; }
     .ai-btns { display: flex; gap: 6px; }
-    .ai-btns button {
-      flex: 1; border: none; border-radius: 8px; padding: 9px 4px; font-size: 12px; font-weight: 700; color: #fff; cursor: pointer;
-    }
+    .ai-btns button { flex: 1; border: none; border-radius: 8px; padding: 9px 4px; font-size: 12px; font-weight: 700; color: #fff; cursor: pointer; }
     #addPosBtn { background: #0284c7; }
     #addNegBtn { background: #4b5563; }
     #trainAiBtn { background: #16a34a; }
     #openReviewBtn { background: #7c3aed; width: 100%; border: none; border-radius: 8px; padding: 10px; font-size: 13px; font-weight: 700; color: #fff; cursor: pointer; }
     #status { font-size: 12.5px; line-height: 1.35; color: #ffd60a; margin-top: 10px; padding-top: 8px; border-top: 1px solid rgba(255, 255, 255, 0.12); }
-
-    /* 관리자 검토 모달 */
     #adminModal {
       position: fixed; inset: 0; background: rgba(0, 0, 0, 0.82); backdrop-filter: blur(8px);
       z-index: 30; display: none; align-items: center; justify-content: center; padding: 16px;
@@ -163,7 +155,6 @@
           <input type="range" id="interval" min="40" max="500" step="10" value="80" />
         </div>
 
-        <!-- 관리자 전용 패널 (비밀번호 0000 인증 후 표시) -->
         <div id="adminPanel">
           <div class="admin-tabs">
             <button id="tabTrainBtn" class="selected" type="button">학습 모드</button>
@@ -185,7 +176,6 @@
     </div>
   </div>
 
-  <!-- 관리자 전용 대기 데이터 검토 모달 -->
   <div id="adminModal">
     <div class="modal-card">
       <div class="modal-title">
@@ -313,19 +303,13 @@
             method: 'PUT',
             headers: { 'Content-Type': 'application/json' },
             body: JSON.stringify({
-              W1: Array.from(W1),
-              b1: Array.from(b1),
-              W2: Array.from(W2),
-              b2: b2,
-              posSamples: posSamples.slice(-200),
-              negSamples: negSamples.slice(-200),
+              W1: Array.from(W1), b1: Array.from(b1), W2: Array.from(W2), b2: b2,
+              posSamples: posSamples.slice(-200), negSamples: negSamples.slice(-200),
               updatedAt: Date.now()
             })
           });
           return true;
-        } catch (e) {
-          return false;
-        }
+        } catch (e) { return false; }
       }
 
       async function loadApprovedFromCloud() {
@@ -344,9 +328,7 @@
             saveLocal();
           }
           return true;
-        } catch (e) {
-          return false;
-        }
+        } catch (e) { return false; }
       }
 
       async function fetchPendingQueue() {
@@ -366,9 +348,7 @@
           }
           pendingItems = list;
           return list;
-        } catch (e) {
-          return new Array();
-        }
+        } catch (e) { return new Array(); }
       }
 
       async function removePendingItem(id) {
@@ -406,15 +386,12 @@
             }
             const pred = sigmoid(out);
             const err = pred - item.y;
-
             for (let h = 0; h < HID_DIM; h++) {
               const gradW2 = err * hid[h];
               const dHid = hid[h] > 0 ? (err * W2[h]) : 0;
               W2[h] -= lr * gradW2;
               b1[h] -= lr * dHid;
-              for (let i = 0; i < IN_DIM; i++) {
-                W1[i * HID_DIM + h] -= lr * dHid * x[i];
-              }
+              for (let i = 0; i < IN_DIM; i++) W1[i * HID_DIM + h] -= lr * dHid * x[i];
             }
             b2 -= lr * err;
           }
@@ -478,7 +455,7 @@
     const pendingListEl = document.getElementById('pendingList');
 
     let isAdminMode = localStorage.getItem('lens_ai_is_admin') === 'true';
-    let adminSubMode = 'train'; // 'train' (학습모드) | 'review' (검토모드)
+    let adminSubMode = 'train';
 
     let isRunning = false, isBusyApplying = false, isRecording = false;
     let mediaRecorder = null, recordedChunks = new Array();
@@ -530,7 +507,6 @@
       }
     }
 
-    // 우측 상단 [관리자 모드] 버튼 클릭 (비밀번호: 0000)
     adminEntryBtn.addEventListener('click', () => {
       if (isAdminMode) {
         isAdminMode = false;
@@ -555,14 +531,12 @@
 
     applyAdminUIState();
 
-    // 앱 실행 시 관리자가 승인한 정식 AI 모델 자동 다운로드
     LensMicroAI.loadApprovedFromCloud().then(async (ok) => {
       if (ok && isAdminMode) {
         await LensMicroAI.fetchPendingQueue();
         updateAiStatUI();
       }
     });
-
     function mapScreenToVideo(clientX, clientY) {
       const rect = canvas.getBoundingClientRect();
       const vw = video.videoWidth || 1280;
@@ -589,7 +563,6 @@
       };
     }
 
-    // 관리자 '학습 모드'일 때만 화면 터치 타겟 지정 활성화 (일반 사용자는 화면 터치 간섭 없음)
     canvas.addEventListener('pointerdown', (e) => {
       if (!isAdminMode || adminSubMode !== 'train') return;
       if (!isRunning) {
@@ -601,7 +574,6 @@
       statusEl.textContent = '렌즈 지정됨! [+렌즈 샘플] 클릭 시 나머지 오탐은 자동 제외됩니다.';
     });
 
-    // [+렌즈 샘플] (관리자 학습 모드 전용)
     document.getElementById('addPosBtn').onclick = () => {
       if (!isAdminMode) return;
       if (manualPin && isRunning) {
@@ -637,7 +609,6 @@
       statusEl.textContent = '자동 후보 1순위가 렌즈 샘플로 추가되었습니다.';
     };
 
-    // [+오탐 샘플] (관리자 학습 모드 전용)
     document.getElementById('addNegBtn').onclick = () => {
       if (!isAdminMode) return;
       if (manualPin && isRunning) {
@@ -657,7 +628,6 @@
       statusEl.textContent = '현재 오탐 후보들이 오탐 샘플로 추가되었습니다.';
     };
 
-    // [학습/배포] (관리자 학습 모드 전용)
     trainAiBtn.onclick = async () => {
       if (!isAdminMode) return;
       const c = LensMicroAI.getCounts();
@@ -675,23 +645,6 @@
         : '로컬 학습 완료 (클라우드 배포 실패 - 네트워크 확인)';
     };
 
-    // [검토 모드] 모달 렌더링
-    async function renderPendingModal() {
-      pendingListEl.innerHTML = '<div style="padding:20px; color:#a1a1aa;">대기 데이터 불러오는 중...</div>';
-      const list = await LensMicroAI.fetchPendingQueue();
-      updateAiStatUI();
-
-      if (list.length === 0) {
-        pendingListEl.innerHTML = '<div style="padding:20px; color:#a1a1aa;">현재 검토 대기 중인 데이터가 없습니다.</div>';
-        return;
-      }
-
-      pendingListEl.innerHTML = '';
-      for (const item of list) {
-        const div = document.createElement('div');
-        div.className = 'pending-item';
-
-    // [검토 모드] 모달 렌더링
     async function renderPendingModal() {
       pendingListEl.innerHTML = '<div style="padding:20px; color:#a1a1aa;">대기 데이터 불러오는 중...</div>';
       const list = await LensMicroAI.fetchPendingQueue();
@@ -756,9 +709,7 @@
       renderPendingModal();
     };
 
-    document.getElementById('closeModalBtn').onclick = () => {
-      adminModal.classList.remove('open');
-    };
+    document.getElementById('closeModalBtn').onclick = () => { adminModal.classList.remove('open'); };
 
     document.getElementById('approveAllBtn').onclick = async () => {
       const list = LensMicroAI.getPendingList().slice();
@@ -834,6 +785,7 @@
       if (!isRunning) { statusEl.textContent = '먼저 [카메라 시작] 버튼을 눌러주세요.'; return; }
       if (isRecording) stopRecording(); else startRecording();
     };
+
     function fallbackDownload(blob, fileName) {
       const url = URL.createObjectURL(blob);
       const a = document.createElement('a');
@@ -889,7 +841,6 @@
       recBtn.classList.remove('recording'); recLabel.textContent = 'REC';
       if (mediaRecorder && mediaRecorder.state !== 'inactive') mediaRecorder.stop();
     }
-
     toggleBtn.onclick = async () => { if (isRunning) stopCamera(); else await startCamera(); };
 
     async function getRearCameraWithTorch() {
@@ -923,6 +874,7 @@
       }
       return initialStream;
     }
+
     async function startCamera() {
       try {
         stream = await getRearCameraWithTorch();
@@ -1090,7 +1042,6 @@
       ctx.setLineDash(new Array(12, 8)); ctx.strokeRect(guide.bx, guide.by, guide.boxW, guide.boxH);
       ctx.setLineDash(new Array());
 
-      // 관리자 학습 모드일 때만 터치 지정 이중 원 표시 (가운데 십자선 없음)
       if (isAdminMode && adminSubMode === 'train' && manualPin) {
         ctx.save();
         ctx.strokeStyle = '#38bdf8';
@@ -1398,7 +1349,6 @@
           lastTargets = aiDetected.slice(0, 3);
           lastDetectTime = now;
 
-          // 일반 사용자 모드일 때 검출된 후보를 8초 간격으로 조용히 대기함(/pending_samples)에 수집
           if (!isAdminMode && (now - lastAutoSubmitTime > 8000) && collectedItems.length > 0) {
             lastAutoSubmitTime = now;
             LensMicroAI.submitToPendingQueue(collectedItems.at(0).feat, true);
