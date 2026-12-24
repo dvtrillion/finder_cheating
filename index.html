@@ -3,7 +3,7 @@
 <head>
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no, viewport-fit=cover" />
-  <title>AI 불법 초소형 카메라 검출기 v.1.1.8</title>
+  <title>AI 불법 초소형 카메라 검출기 v.1.1.9</title>
   <style>
     * { box-sizing: border-box; -webkit-tap-highlight-color: transparent; }
     body { margin: 0; background: #000; color: #fff; font-family: -apple-system, BlinkMacSystemFont, sans-serif; overflow: hidden; width: 100vw; height: 100dvh; }
@@ -141,11 +141,22 @@
       border: 1px solid rgba(192, 132, 252, 0.55);
     }
     .thumb-box {
-      width: 58px; height: 58px; border-radius: 8px; overflow: hidden; flex-shrink: 0;
-      background: #09090b; border: 1px solid rgba(255, 255, 255, 0.25);
+      width: 60px; height: 60px; border-radius: 8px; overflow: hidden; flex-shrink: 0;
+      background: #09090b; border: 1.5px solid rgba(56, 189, 248, 0.55);
       display: flex; align-items: center; justify-content: center; color: #71717a; font-size: 10px;
+      cursor: zoom-in; position: relative;
     }
     .thumb-box img { width: 100%; height: 100%; object-fit: cover; display: block; }
+    /* 터치 시 크게 확대되는 썸네일 뷰어 */
+    #thumbZoomOverlay {
+      position: fixed; inset: 0; background: rgba(0, 0, 0, 0.9);
+      z-index: 50; display: none; flex-direction: column; align-items: center; justify-content: center; gap: 14px;
+    }
+    #thumbZoomOverlay.open { display: flex; }
+    #thumbZoomImg {
+      width: 240px; height: 240px; border-radius: 16px; border: 2px solid #38bdf8;
+      box-shadow: 0 0 30px rgba(56, 189, 248, 0.45); image-rendering: auto;
+    }
     .source-badge-user {
       display: inline-block; background: #9333ea; color: #ffffff;
       font-size: 10px; font-weight: 800; padding: 2px 5px; border-radius: 4px; margin-right: 4px;
@@ -172,7 +183,7 @@
     <canvas id="overlay"></canvas>
 
     <div id="leftTopStack">
-      <div id="versionBadge">v.1.1.8</div>
+      <div id="versionBadge">v.1.1.9</div>
       <div id="visitorBadge" title="누적 방문자 수">
         <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round">
           <path d="M1 12s4-7 11-7 11 7 11 7-4 7-11 7-11-7-11-7z"/>
@@ -210,8 +221,8 @@
           <input type="range" id="expSlider" min="-3" max="0" step="0.2" value="-2.2" />
         </div>
         <div class="row">
-          <span>AI 검출 기준: <b id="confVal">60%</b></span>
-          <input type="range" id="minConf" min="45" max="95" value="60" />
+          <span>AI 검출 기준: <b id="confVal">65%</b></span>
+          <input type="range" id="minConf" min="45" max="95" value="65" />
         </div>
         <div class="row" id="intervalRow">
           <span id="intLabel">점진 펄스: <b id="intVal">자동 최적화</b></span>
@@ -243,7 +254,7 @@
         <button id="closeModalBtn" class="modal-close" type="button">닫기</button>
       </div>
       <div style="font-size:11.5px; color:#a1a1aa; text-align:left;">
-        64×64 확대 사진을 보고 <span style="color:#38bdf8; font-weight:800;">[렌즈 승인]</span> 또는 <span style="color:#fbbf24; font-weight:800;">[오탐 승인]</span>을 선택하세요.
+        썸네일을 터치하면 크게 확대됩니다. 확인 후 <span style="color:#38bdf8; font-weight:800;">[렌즈 승인]</span> 또는 <span style="color:#fbbf24; font-weight:800;">[오탐 승인]</span>을 누르세요.
       </div>
       <div id="pendingList"></div>
       <div class="modal-footer">
@@ -252,21 +263,26 @@
       </div>
     </div>
   </div>
+  <div id="thumbZoomOverlay">
+    <img id="thumbZoomImg" src="" alt="확대 미리보기" />
+    <div id="thumbZoomInfo" style="font-size:13px; color:#e4e4e7; font-weight:700;"></div>
+    <div style="font-size:12px; color:#9ca3af;">화면을 터치하면 닫힙니다</div>
+  </div>
   <script>
-    const APP_VERSION = 'v.1.1.8';
+    const APP_VERSION = 'v.1.1.9';
     const FIREBASE_DB_URL = 'https://ai-cheating-detect-default-rtdb.firebaseio.com/';
     const ADMIN_PASSCODE = '0000';
     const isIOS = /iPad|iPhone|iPod/.test(navigator.userAgent) || (navigator.platform === 'MacIntel' && navigator.maxTouchPoints > 1);
 
     const LensMicroAI = (() => {
-      const STORAGE_KEY = 'lens_micro_ai_approved_v3';
+      const STORAGE_KEY = 'lens_micro_ai_approved_v4';
       const IN_DIM = 16;
       const HID_DIM = 12;
 
       let W1 = new Float32Array(IN_DIM * HID_DIM);
       let b1 = new Float32Array(HID_DIM);
       let W2 = new Float32Array(HID_DIM);
-      let b2 = -0.20;
+      let b2 = -0.35;
 
       let posSamples = new Array();
       let negSamples = new Array();
@@ -276,21 +292,23 @@
         for (let i = 0; i < W1.length; i++) W1[i] = ((i * 37) % 19 - 9) * 0.03;
         for (let h = 0; h < HID_DIM; h++) b1[h] = 0.05;
         for (let h = 0; h < HID_DIM; h++) W2[h] = (h % 2 === 0 ? 0.30 : -0.20);
-        b2 = -0.20;
+        b2 = -0.35;
 
-        W1[0 * HID_DIM + 0] = 1.15;
-        W1[1 * HID_DIM + 0] = 2.05;
+        // 1번 뉴런: 공간 대비 + 직선 오탐 억제
+        W1[0 * HID_DIM + 0] = 1.05;
+        W1[1 * HID_DIM + 0] = 2.00;
         W1[2 * HID_DIM + 0] = 1.85;
-        W1[3 * HID_DIM + 0] = 1.45;
-        W1[4 * HID_DIM + 0] = 1.40;
-        W1[5 * HID_DIM + 0] = -2.65;
-        W1[6 * HID_DIM + 0] = 1.65;
-        W2[0] = 1.80;
+        W1[3 * HID_DIM + 0] = 1.50;
+        W1[4 * HID_DIM + 0] = 1.45;
+        W1[5 * HID_DIM + 0] = -2.80;
+        W1[6 * HID_DIM + 0] = 1.70;
+        W2[0] = 1.65;
 
-        W1[7 * HID_DIM + 1] = 1.85;
-        W1[8 * HID_DIM + 1] = 1.35;
-        W1[9 * HID_DIM + 1] = -1.70;
-        W2[1] = 1.45;
+        // 2번 뉴런: 플래시 ON/OFF 동일 지점 RGB 변화 곡선 + 주변 색상 일치도 특화
+        W1[12 * HID_DIM + 1] = 2.45; // 플래시 ON/OFF RGB 비율 변화 곡선 (코팅 파장 비대칭 반사)
+        W1[13 * HID_DIM + 1] = 1.95; // 주변 배경과의 색상 일치도 (OFF 시 배경과 동화 -> ON 시 돌출)
+        W1[14 * HID_DIM + 1] = -2.10; // 단순 백색 무채색 반사(R=G=B 동일 상승) 감점
+        W2[1] = 1.85;
       }
 
       function saveLocal() {
@@ -542,6 +560,9 @@
     const openReviewBtn = document.getElementById('openReviewBtn');
     const adminModal = document.getElementById('adminModal');
     const pendingListEl = document.getElementById('pendingList');
+    const thumbZoomOverlay = document.getElementById('thumbZoomOverlay');
+    const thumbZoomImg = document.getElementById('thumbZoomImg');
+    const thumbZoomInfo = document.getElementById('thumbZoomInfo');
 
     let currentVisitorCount = 0;
     let isAdminMode = localStorage.getItem('lens_ai_is_admin') === 'true';
@@ -552,13 +573,17 @@
     let recStartTime = 0, recElapsedText = '00:00', flashMode = 'ramp';
     let stream = null, track = null, torchOn = false, torchSupported = false, torchChangeTime = 0;
     let strobeTimer = null, animFrameId = null;
-    let offBaseline = null, temporalAvg = null, currGray = null;
+    let offBaseline = null, offRGB = null, temporalAvg = null, temporalRGB = null, currGray = null, currRGB = null;
     let lastTargets = new Array(), latestCandidateItems = new Array();
     let lastDetectTime = 0, lastProcessTime = 0, lastAutoSubmitTime = 0;
     let pulseStep = 0, touchStartY = 0, isConstantTorchMode = false;
     let manualPin = null;
 
-    // 의심 타겟 중심 주변 64x64 픽셀 확대 썸네일 캡처 (초경량 JPEG 약 1.5KB)
+    // 썸네일 확대 팝업 닫기
+    thumbZoomOverlay.addEventListener('click', () => {
+      thumbZoomOverlay.classList.remove('open');
+    });
+
     function captureTargetThumbnail(origX, origY) {
       try {
         const vw = video.videoWidth || 1280;
@@ -568,14 +593,13 @@
         const sy = Math.max(0, Math.min(vh - cropSize, Math.round(origY - cropSize / 2)));
         thumbCtx.drawImage(video, sx, sy, cropSize, cropSize, 0, 0, 64, 64);
 
-        // 검토 시 정중앙 반사 지점을 쉽게 식별할 수 있도록 외곽 링만 얇게 표시
         thumbCtx.strokeStyle = 'rgba(56, 189, 248, 0.85)';
         thumbCtx.lineWidth = 1.5;
         thumbCtx.beginPath();
         thumbCtx.arc(32, 32, 10, 0, Math.PI * 2);
         thumbCtx.stroke();
 
-        return thumbCanvas.toDataURL('image/jpeg', 0.65);
+        return thumbCanvas.toDataURL('image/jpeg', 0.72);
       } catch (e) {
         return '';
       }
@@ -783,7 +807,10 @@
         const div = document.createElement('div');
         div.className = 'pending-item' + (isUserData ? ' user-submitted' : '');
 
-        // 64x64 확대 썸네일 영역
+        const coreLum = Math.round(item.f[0] * 255);
+        const rgbCurvePct = Math.round(item.f[12] * 100);
+        const bgMatchPct = Math.round(item.f[13] * 100);
+
         const thumbDiv = document.createElement('div');
         thumbDiv.className = 'thumb-box';
         if (item.thumb && item.thumb.startsWith('data:image')) {
@@ -791,13 +818,16 @@
           img.src = item.thumb;
           img.alt = '타겟 썸네일';
           thumbDiv.appendChild(img);
+          // 썸네일 터치 시 크게 확대 보기
+          thumbDiv.onclick = () => {
+            thumbZoomImg.src = item.thumb;
+            thumbZoomInfo.textContent = '밝기:' + coreLum + ' | RGB변화곡선:' + rgbCurvePct + '% | 주변색일치:' + bgMatchPct + '%';
+            thumbZoomOverlay.classList.add('open');
+          };
         } else {
           thumbDiv.textContent = '이미지없음';
         }
 
-        const coreLum = Math.round(item.f[0] * 255);
-        const contrast = Math.round(item.f[1] * 140);
-        const chroma = Math.round(item.f[3] * 65);
         const senderHtml = isUserData
           ? '<span class="source-badge-user">일반 사용자</span>'
           : '<span class="source-badge-admin">관리자</span>';
@@ -805,8 +835,8 @@
         const infoDiv = document.createElement('div');
         infoDiv.className = 'pending-info';
         infoDiv.innerHTML = senderHtml + '<b>(' + item.os + ')</b><br>' +
-          '밝기:' + coreLum + ' | 대비:' + contrast + '<br>' +
-          '코팅색:' + chroma;
+          '밝기:' + coreLum + ' | RGB곡선:' + rgbCurvePct + '%<br>' +
+          '주변색일치:' + bgMatchPct + '%';
 
         const actDiv = document.createElement('div');
         actDiv.className = 'pending-actions';
@@ -875,116 +905,6 @@
       adminModal.classList.remove('open');
       statusEl.textContent = '정식 AI 모델이 초기 가중치로 리셋되었습니다.';
     };
-    function pad2(n) { return String(n).padStart(2, '0'); }
-    function getFormattedNow() {
-      const d = new Date();
-      return d.getFullYear() + '-' + pad2(d.getMonth() + 1) + '-' + pad2(d.getDate()) +
-        ' ' + pad2(d.getHours()) + ':' + pad2(d.getMinutes()) + ':' + pad2(d.getSeconds());
-    }
-    function updateClocks() {
-      clockOverlay.textContent = getFormattedNow();
-      if (isRecording) {
-        const totalSec = Math.floor((performance.now() - recStartTime) / 1000);
-        recElapsedText = pad2(Math.floor(totalSec / 60)) + ':' + pad2(totalSec % 60);
-        recTimerBadge.textContent = '● REC ' + recElapsedText;
-      }
-    }
-    updateClocks();
-    setInterval(updateClocks, 250);
-
-    function updateIntervalUI() {
-      const ms = Number(intervalInput.value);
-      const hz = (1000 / ms).toFixed(1).replace(/\.0$/, '');
-      if (flashMode === 'flicker') {
-        intLabel.innerHTML = '플리커 점멸 속도: <b id="intVal">' + ms + 'ms (' + hz + 'Hz)</b>';
-      } else {
-        if (isIOS) intLabel.innerHTML = '점진 펄스(iOS): <b id="intVal">상시 점등(ON)</b>';
-        else intLabel.innerHTML = '점진 펄스 강도변화: <b id="intVal">' + ms + 'ms</b>';
-      }
-    }
-    updateIntervalUI();
-
-    drawerHandle.addEventListener('touchstart', (e) => { touchStartY = e.touches.item(0).clientY; }, { passive: true });
-    drawerHandle.addEventListener('touchend', (e) => {
-      const deltaY = e.changedTouches.item(0).clientY - touchStartY;
-      if (deltaY > 20) uiPanel.classList.add('collapsed');
-      else if (deltaY < -20) uiPanel.classList.remove('collapsed');
-      else uiPanel.classList.toggle('collapsed');
-    });
-    drawerHandle.addEventListener('click', () => { uiPanel.classList.toggle('collapsed'); });
-
-    expSlider.oninput = async () => { document.getElementById('expVal').textContent = expSlider.value + ' EV'; await applyLowExposure(); };
-    minConfInput.oninput = () => { document.getElementById('confVal').textContent = minConfInput.value + '%'; };
-    intervalInput.oninput = () => { updateIntervalUI(); if (isRunning) startFlashController(); };
-    flashModeBtn.onclick = () => {
-      if (flashMode === 'flicker') {
-        flashMode = 'ramp'; flashModeBtn.textContent = '플래시: 점진 펄스'; flashModeBtn.classList.add('ramp');
-      } else {
-        flashMode = 'flicker'; flashModeBtn.textContent = '플래시: 플리커'; flashModeBtn.classList.remove('ramp');
-      }
-      updateIntervalUI();
-      if (isRunning) startFlashController();
-    };
-    recBtn.onclick = () => {
-      if (!isRunning) { statusEl.textContent = '먼저 [카메라 시작] 버튼을 눌러주세요.'; return; }
-      if (isRecording) stopRecording(); else startRecording();
-    };
-
-    function fallbackDownload(blob, fileName) {
-      const url = URL.createObjectURL(blob);
-      const a = document.createElement('a');
-      a.href = url; a.download = fileName;
-      document.body.appendChild(a); a.click(); document.body.removeChild(a);
-      setTimeout(() => URL.revokeObjectURL(url), 3000);
-    }
-
-    function startRecording() {
-      if (typeof MediaRecorder === 'undefined') { statusEl.textContent = '현재 브라우저에서 영상 녹화를 지원하지 않습니다.'; return; }
-      try {
-        recCanvas.width = video.videoWidth || 1280;
-        recCanvas.height = video.videoHeight || 720;
-        const canvasStream = recCanvas.captureStream(30);
-        recordedChunks = new Array();
-        let mimeType = '';
-        if (MediaRecorder.isTypeSupported('video/mp4')) mimeType = 'video/mp4';
-        else if (MediaRecorder.isTypeSupported('video/webm;codecs=vp9')) mimeType = 'video/webm;codecs=vp9';
-        else if (MediaRecorder.isTypeSupported('video/webm')) mimeType = 'video/webm';
-
-        mediaRecorder = mimeType ? new MediaRecorder(canvasStream, { mimeType }) : new MediaRecorder(canvasStream);
-        mediaRecorder.ondataavailable = (e) => { if (e.data && e.data.size > 0) recordedChunks.push(e.data); };
-        mediaRecorder.onstop = async () => {
-          const blobType = mimeType || 'video/mp4';
-          const ext = blobType.includes('webm') ? 'webm' : 'mp4';
-          const nowStr = new Date().toISOString().replace(/[:.]/g, '-').slice(0, 19);
-          const fileName = 'glasses-detect-' + nowStr + '.' + ext;
-          const blob = new Blob(recordedChunks, { type: blobType });
-          const file = new File(new Array(blob), fileName, { type: blobType });
-          if (navigator.canShare && navigator.canShare({ files: new Array(file) })) {
-            try {
-              await navigator.share({ files: new Array(file), title: 'AI 불법 카메라 검출 영상' });
-              statusEl.textContent = '공유 창에서 [비디오 저장]을 누르면 사진첩에 저장됩니다.';
-              return;
-            } catch (err) {
-              if (err.name === 'AbortError') { statusEl.textContent = '공유가 취소되었습니다.'; return; }
-            }
-          }
-          fallbackDownload(blob, fileName);
-          statusEl.textContent = '녹화 영상이 다운로드 폴더에 저장되었습니다.';
-        };
-        mediaRecorder.start(200);
-        isRecording = true; recStartTime = performance.now(); recElapsedText = '00:00';
-        recTimerBadge.textContent = '● REC 00:00'; recTimerBadge.classList.add('active');
-        recBtn.classList.add('recording'); recLabel.textContent = 'STOP';
-        statusEl.textContent = '녹화 중... 다시 누르면 저장 창이 열립니다.';
-      } catch (err) { statusEl.textContent = '녹화 오류: ' + err.message; }
-    }
-
-    function stopRecording() {
-      if (!isRecording) return;
-      isRecording = false; recTimerBadge.classList.remove('active');
-      recBtn.classList.remove('recording'); recLabel.textContent = 'REC';
-      if (mediaRecorder && mediaRecorder.state !== 'inactive') mediaRecorder.stop();
-    }
     toggleBtn.onclick = async () => { if (isRunning) stopCamera(); else await startCamera(); };
 
     async function getRearCameraWithTorch() {
@@ -1029,7 +949,7 @@
         torchSupported = Boolean(caps.torch);
 
         isRunning = true;
-        offBaseline = null; temporalAvg = null; lastTargets = new Array(); manualPin = null;
+        offBaseline = null; offRgbBuf = null; temporalAvg = null; lastTargets = new Array(); manualPin = null;
         toggleBtn.textContent = '카메라 멈춤'; toggleBtn.classList.add('running');
 
         await new Promise(r => setTimeout(r, 200));
@@ -1051,7 +971,7 @@
       if (animFrameId) { cancelAnimationFrame(animFrameId); animFrameId = null; }
       if (track) { try { track.applyConstraints({ advanced: new Array({ torch: false }) }); } catch (e) {} track.stop(); track = null; }
       if (stream) { stream.getTracks().forEach(t => t.stop()); stream = null; }
-      video.srcObject = null; torchOn = false; offBaseline = null; temporalAvg = null;
+      video.srcObject = null; torchOn = false; offBaseline = null; offRgbBuf = null; temporalAvg = null;
       currGray = null; lastTargets = new Array(); latestCandidateItems = new Array(); manualPin = null;
       ctx.clearRect(0, 0, canvas.width, canvas.height);
       toggleBtn.textContent = '카메라 시작'; toggleBtn.classList.remove('running');
@@ -1105,10 +1025,10 @@
 
       if (flashMode === 'flicker') {
         isConstantTorchMode = false;
-        offBaseline = null;
+        offBaseline = null; offRgbBuf = null;
         statusEl.textContent = isAdminMode
           ? '[플리커] 렌즈 터치 후 [+렌즈 샘플] -> [학습/배포]를 누르세요.'
-          : '플리커 + AI 검출 작동 중... 의심 부위를 노란 박스 안에 비추세요.';
+          : '플리커 + RGB 변곡선 AI 검출 작동 중... 노란 박스 안에 비추세요.';
         const flickerTick = async () => {
           if (!isRunning || !track || flashMode !== 'flicker') return;
           const intervalMs = Math.max(80, Number(intervalInput.value));
@@ -1121,18 +1041,18 @@
 
       if (isIOS) {
         isConstantTorchMode = true;
-        offBaseline = null;
+        offBaseline = null; offRgbBuf = null;
         setTorchState(true, 1.0);
         statusEl.textContent = isAdminMode
           ? '[점진 펄스 iOS] 렌즈 터치 후 [+렌즈 샘플] -> [학습/배포]를 누르세요.'
-          : '점진 펄스(iOS) + AI 검출 작동 중... 의심 부위를 비추세요.';
+          : '점진 펄스(iOS) + RGB 변곡선 AI 검출 작동 중... 의심 부위를 비추세요.';
       } else {
         isConstantTorchMode = true;
-        offBaseline = null;
+        offBaseline = null; offRgbBuf = null;
         const waveLevels = new Array(0.25, 0.45, 0.7, 1.0, 0.7, 0.45);
         statusEl.textContent = isAdminMode
           ? '[점진 펄스 Android] 렌즈 터치 후 [+렌즈 샘플] -> [학습/배포]를 누르세요.'
-          : '점진 펄스(Android) + AI 검출 작동 중... 의심 부위를 비추세요.';
+          : '점진 펄스(Android) + RGB 변곡선 AI 검출 작동 중... 의심 부위를 비추세요.';
         const androidRampTick = async () => {
           if (!isRunning || !track || flashMode !== 'ramp' || isIOS) return;
           const stepMs = Math.max(80, Number(intervalInput.value));
@@ -1317,7 +1237,7 @@
       }
       recCtx.restore();
     }
-    function extractPatchFeatures(origX, origY, spikeVal) {
+    function extractPatchFeatures(origX, origY, spikeVal, rgbCurveShift = 0, surroundColorMatch = 0.5) {
       const half = 12;
       const sx = Math.max(0, Math.min(video.videoWidth - 24, origX - half));
       const sy = Math.max(0, Math.min(video.videoHeight - 24, origY - half));
@@ -1325,9 +1245,11 @@
       const pData = patchCtx.getImageData(0, 0, 24, 24).data;
 
       let coreSum = 0, coreCount = 0;
+      let coreR = 0, coreG = 0, coreB = 0;
       let r2Sum = 0, r2Count = 0;
       let r5Sum = 0, r5Count = 0;
       let r9Sum = 0, r9Count = 0;
+      let r9R = 0, r9G = 0, r9B = 0;
       let chromaMax = 0, bluePurpleRatio = 0, satCount = 0;
 
       const dirSums = new Float32Array(8);
@@ -1343,7 +1265,7 @@
           const cDiff = Math.max(r, g, b) - Math.min(r, g, b);
 
           if (dist <= 2.2) {
-            coreSum += lum; coreCount++;
+            coreSum += lum; coreR += r; coreG += g; coreB += b; coreCount++;
             if (lum > 246) satCount++;
           } else if (dist <= 4.5) {
             r2Sum += lum; r2Count++;
@@ -1356,7 +1278,7 @@
             dirSums[sector] += lum;
             dirCounts[sector] += 1;
           } else if (dist <= 11.0) {
-            r9Sum += lum; r9Count++;
+            r9Sum += lum; r9R += r; r9G += g; r9B += b; r9Count++;
           }
         }
       }
@@ -1365,6 +1287,15 @@
       const r2Lum = r2Sum / Math.max(1, r2Count);
       const r5Lum = r5Sum / Math.max(1, r5Count);
       const r9Lum = r9Sum / Math.max(1, r9Count);
+
+      // 중심(core)과 외곽(r9) 간 정규화 RGB 색조 이탈도 계산
+      const cTot = Math.max(1, coreR + coreG + coreB);
+      const sTot = Math.max(1, r9R + r9G + r9B);
+      const spatialHueDivergence = (
+        Math.abs((coreR / cTot) - (r9R / sTot)) +
+        Math.abs((coreG / cTot) - (r9G / sTot)) +
+        Math.abs((coreB / cTot) - (r9B / sTot))
+      ) * 0.5;
 
       let oppositeBrightScore = 0;
       for (let s = 0; s < 4; s++) {
@@ -1392,9 +1323,9 @@
       feat[7] = Math.max(0, (110 - r9Lum) / 110);
       feat[8] = Math.min(1, (bluePurpleRatio / Math.max(1, r2Count)) / 30);
       feat[9] = satCount / Math.max(1, coreCount);
-      feat[10] = Math.max(0, (r2Lum - r5Lum) / 90);
-      feat[11] = Math.max(0, (r5Lum - r9Lum) / 75);
-      feat[12] = coreLum > 65 ? 1.0 : 0.0;
+      feat[10] = Math.min(1, rgbCurveShift * 4.5);       // 플래시 ON vs OFF RGB 비율 변화 곡선 왜곡도
+      feat[11] = surroundColorMatch;                    // 플래시 OFF 시 주변 배경과의 색상 일치도
+      feat[12] = Math.min(1, spatialHueDivergence * 4.0); // 중심 코어 vs 외곽 배경 색조 이탈도
       feat[13] = r5Lum < 85 ? 1.0 : 0.0;
       feat[14] = chromaMax > 12 ? 1.0 : 0.0;
       feat[15] = 1.0;
@@ -1407,6 +1338,45 @@
         prevBuf[up + x], prevBuf[dn + x], prevBuf[row + (x - r)], prevBuf[row + (x + r)],
         prevBuf[up + (x - r)], prevBuf[up + (x + r)], prevBuf[dn + (x - r)], prevBuf[dn + (x + r)]
       );
+    }
+
+    // 동일 좌표의 플래시 OFF(기준) vs 플래시 ON(현재) 간 RGB 색비율 변화 곡선 및 주변 색일치도 계산
+    function computeRgbCurveMetrics(data, offRgb, sw, x, y) {
+      const idx = y * sw + x;
+      const p4 = idx * 4;
+      const rOn = data[p4], gOn = data[p4 + 1], bOn = data[p4 + 2];
+      const sumOn = Math.max(1, rOn + gOn + bOn);
+
+      if (!offRgb || p4 + 2 >= offRgb.length) {
+        return { curveShift: 0.12, surroundMatch: 0.65 };
+      }
+
+      const rOff = offRgb[p4], gOff = offRgb[p4 + 1], bOff = offRgb[p4 + 2];
+      const sumOff = Math.max(1, rOff + gOff + bOff);
+
+      // 1) 동일 지점의 플래시 OFF 대비 플래시 ON RGB 색비율 변화량 (무반사 코팅 색변화 곡선)
+      const curveShift = (
+        Math.abs((rOn / sumOn) - (rOff / sumOff)) +
+        Math.abs((gOn / sumOn) - (gOff / sumOff)) +
+        Math.abs((bOn / sumOn) - (bOff / sumOff))
+      ) * 0.5;
+
+      // 2) 플래시 OFF 시 중심 점과 반경 4px 주변 하우징(4방향) 간 색상 일치도 (평소 위장 위장도)
+      const offsets = new Array((y - 4) * sw + x, (y + 4) * sw + x, y * sw + (x - 4), y * sw + (x + 4));
+      let sr = 0, sg = 0, sb = 0;
+      for (const oIdx of offsets) {
+        const op4 = oIdx * 4;
+        sr += offRgb[op4]; sg += offRgb[op4 + 1]; sb += offRgb[op4 + 2];
+      }
+      const sSum = Math.max(1, sr + sg + sb);
+      const hueDiff = (
+        Math.abs((rOff / sumOff) - (sr / sSum)) +
+        Math.abs((gOff / sumOff) - (sg / sSum)) +
+        Math.abs((bOff / sumOff) - (sb / sSum))
+      ) * 0.5;
+      const surroundMatch = Math.max(0, Math.min(1, 1 - hueDiff * 3.2));
+
+      return { curveShift, surroundMatch };
     }
 
     function processFrame(now) {
@@ -1422,7 +1392,7 @@
       const scale = 0.5, sw = Math.floor(vw * scale), sh = Math.floor(vh * scale);
       if (offCanvas.width !== sw || offCanvas.height !== sh) {
         offCanvas.width = sw; offCanvas.height = sh;
-        offBaseline = null; temporalAvg = null;
+        offBaseline = null; offRgbBuf = null; temporalAvg = null;
         currGray = new Uint8Array(sw * sh);
       }
 
@@ -1443,9 +1413,12 @@
       const fullGuide = getGuideRect(vw, vh);
       const elapsed = now - torchChangeTime;
 
+      // 플래시가 꺼져 있을 때의 밝기(offBaseline) 및 원본 RGB 기준 프레임(offRgbBuf) 동시 저장
       if (!isConstantTorchMode && !torchOn && elapsed > 35) {
         if (!offBaseline || offBaseline.length !== pixelCount) offBaseline = new Uint8Array(pixelCount);
         offBaseline.set(currGray);
+        if (!offRgbBuf || offRgbBuf.length !== data.length) offRgbBuf = new Uint8ClampedArray(data.length);
+        offRgbBuf.set(data);
       }
 
       const startX = Math.max(8, Math.floor(fullGuide.bx * scale));
@@ -1463,35 +1436,42 @@
           for (let x = startX; x < endX; x++) {
             const idx = rowOffset + x;
             const center = currGray[idx];
-            if (center < 62) continue;
+            if (center < 65) continue;
 
             const vAvg = (currGray[u3 + x] + currGray[d3 + x]) * 0.5;
             const hAvg = (currGray[rowOffset + (x - 3)] + currGray[rowOffset + (x + 3)]) * 0.5;
             const vDiff = center - vAvg;
             const hDiff = center - hAvg;
-            if (vDiff < 12 || hDiff < 12) continue;
+            if (vDiff < 13 || hDiff < 13) continue;
 
             const ringAvg = (vAvg + hAvg) * 0.5;
-            if (ringAvg > 80 && center < 115) continue;
+            if (ringAvg > 78 && center < 118) continue;
 
             let spike = 0;
             if (!isConstantTorchMode && offBaseline && offBaseline.length === pixelCount) {
               const basePrevMax = getLocalPrevMax(offBaseline, sw, x, y, 5);
               if (basePrevMax > 85) continue;
               spike = center - basePrevMax;
-              if (spike < 13) continue;
+              if (spike < 14) continue;
             } else {
               const tempPrevMax = getLocalPrevMax(temporalAvg, sw, x, y, 5);
               if (tempPrevMax > 100) continue;
               spike = center - tempPrevMax;
-              if (spike < 14) continue;
+              if (spike < 15) continue;
             }
+
+            // 동일 좌표의 플래시 ON vs OFF RGB 비율 변화 곡선 및 주변 색상 일치도 계산
+            const rgbMetrics = computeRgbCurveMetrics(data, offRgbBuf, sw, x, y);
+            // 플리커 모드에서 빛을 비췄는데도 RGB 색비율 변화가 전혀 없는(0.035 미만) 단순 흰색 반사체 배제
+            if (!isConstantTorchMode && offRgbBuf && rgbMetrics.curveShift < 0.035) continue;
 
             rawProposals.push({
               x: Math.round(x / scale),
               y: Math.round(y / scale),
-              score: (vDiff + hDiff) + spike * 1.6,
-              spike: spike
+              score: (vDiff + hDiff) + spike * 1.5 + rgbMetrics.curveShift * 180 + rgbMetrics.surroundMatch * 25,
+              spike: spike,
+              curveShift: rgbMetrics.curveShift,
+              surroundMatch: rgbMetrics.surroundMatch
             });
           }
         }
@@ -1508,7 +1488,7 @@
         const minThreshold = Number(minConfInput.value);
 
         for (const prop of topProposals) {
-          const feat = extractPatchFeatures(prop.x, prop.y, prop.spike);
+          const feat = extractPatchFeatures(prop.x, prop.y, prop.spike, prop.curveShift, prop.surroundMatch);
           collectedItems.push({ x: prop.x, y: prop.y, feat: feat });
           const prob = LensMicroAI.predict(feat);
           const conf = Math.min(99, Math.round(prob * 100));
@@ -1523,11 +1503,16 @@
           lastTargets = aiDetected.slice(0, 3);
           lastDetectTime = now;
 
-          // 일반 사용자 모드일 때 64x64 확대 썸네일을 캡처해 함께 대기함으로 전송
           if (!isAdminMode && (now - lastAutoSubmitTime > 8000)) {
             lastAutoSubmitTime = now;
             const best = lastTargets.at(0);
-            const bestFeat = extractPatchFeatures(best.x, best.y, 24);
+            const bestProp = topProposals.at(0);
+            const bestFeat = extractPatchFeatures(
+              best.x, best.y,
+              bestProp ? bestProp.spike : 24,
+              bestProp ? bestProp.curveShift : 0.12,
+              bestProp ? bestProp.surroundMatch : 0.65
+            );
             const thumbUrl = captureTargetThumbnail(best.x, best.y);
             LensMicroAI.submitToPendingQueue(bestFeat, true, 'user', thumbUrl);
           }
