@@ -95,6 +95,8 @@
     #toggleBtn.running { background: #ff3b30; }
     #flashModeBtn { background: #ff9500; }
     #flashModeBtn.ramp { background: #af52de; }
+    #flashModeBtn.off { background: #2563eb; }
+
     #collapsibleArea { overflow: hidden; max-height: 420px; opacity: 1; margin-top: 10px; transition: max-height 0.28s ease, opacity 0.22s ease; }
     #ui.collapsed #collapsibleArea { max-height: 0; opacity: 0; margin-top: 0; pointer-events: none; }
     .row { display: flex; justify-content: space-between; align-items: center; font-size: 13px; margin-top: 8px; gap: 8px; }
@@ -176,7 +178,7 @@
     <canvas id="overlay"></canvas>
 
     <div id="leftTopStack">
-      <div id="versionBadge">v.1.2.2</div>
+      <div id="versionBadge">v.1.2.3</div>
       <div id="visitorBadge" title="누적 방문자 수">
         <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round">
           <path d="M1 12s4-7 11-7 11 7 11 7-4 7-11 7-11-7-11-7z"/>
@@ -267,7 +269,7 @@
     </div>
   </div>
   <script>
-    const APP_VERSION = 'v.1.2.2';
+    const APP_VERSION = 'v.1.2.3';
     const FIREBASE_DB_URL = 'https://ai-cheating-detect-default-rtdb.firebaseio.com/';
     const ADMIN_PASSCODE = '0000';
     const isIOS = /iPad|iPhone|iPod/.test(navigator.userAgent) || (navigator.platform === 'MacIntel' && navigator.maxTouchPoints > 1);
@@ -756,6 +758,7 @@
     function updateIntervalUI() {
       const ms = Number(intervalInput.value), hz = (1000 / ms).toFixed(1).replace(/\.0$/, '');
       if (flashMode === 'flicker') intLabel.innerHTML = '플리커 점멸 속도: <b id="intVal">' + ms + 'ms (' + hz + 'Hz)</b>';
+      else if (flashMode === 'off') intLabel.innerHTML = '야간 적외선(IR): <b id="intVal">플래시 꺼짐 (감지중)</b>';
       else intLabel.innerHTML = isIOS ? '점진 펄스(iOS): <b id="intVal">상시 점등(ON)</b>' : '점진 펄스 강도변화: <b id="intVal">' + ms + 'ms</b>';
     }
     updateIntervalUI();
@@ -773,10 +776,23 @@
     minConfInput.oninput = () => { document.getElementById('confVal').textContent = minConfInput.value + '%'; };
     intervalInput.oninput = () => { updateIntervalUI(); if (isRunning) startFlashController(); };
     flashModeBtn.onclick = () => {
-      if (flashMode === 'flicker') { flashMode = 'ramp'; flashModeBtn.textContent = '플래시: 점진 펄스'; flashModeBtn.classList.add('ramp'); }
-      else { flashMode = 'flicker'; flashModeBtn.textContent = '플래시: 플리커'; flashModeBtn.classList.remove('ramp'); }
-      updateIntervalUI(); if (isRunning) startFlashController();
+      flashModeBtn.classList.remove('ramp', 'off');
+      if (flashMode === 'ramp') {
+        flashMode = 'flicker';
+        flashModeBtn.textContent = '플래시: 플리커';
+      } else if (flashMode === 'flicker') {
+        flashMode = 'off';
+        flashModeBtn.textContent = '플래시: 사용 안함(IR)';
+        flashModeBtn.classList.add('off');
+      } else {
+        flashMode = 'ramp';
+        flashModeBtn.textContent = '플래시: 점진 펄스';
+        flashModeBtn.classList.add('ramp');
+      }
+      updateIntervalUI();
+      if (isRunning) startFlashController();
     };
+
     recBtn.onclick = () => {
       if (!isRunning) { statusEl.textContent = '먼저 [카메라 시작] 버튼을 눌러주세요.'; return; }
       if (isRecording) stopRecording(); else startRecording();
@@ -915,8 +931,20 @@
     function startFlashController() {
       if (strobeTimer) clearTimeout(strobeTimer);
       pulseStep = 0;
-      if (!isRunning || !track || !torchSupported) return;
-      if (flashMode === 'flicker') {
+      if (!isRunning || !track) return;
+
+      if (flashMode === 'off') {
+        isConstantTorchMode = true;
+        offBaseline = null;
+        offRgbBuf = null;
+        if (torchSupported) setTorchState(false, 1.0);
+        statusEl.textContent = isAdminMode
+          ? '[야간 IR 모드] 플래시 OFF 상태입니다. 적외선 점을 터치 후 학습하세요.'
+          : '야간 적외선(IR) 검출 모드 작동 중... 어두운 곳을 비추세요.';
+        return;
+      }
+
+      if (!torchSupported) return;
         isConstantTorchMode = false; offBaseline = null; offRgbBuf = null;
         statusEl.textContent = isAdminMode ? '[플리커] 렌즈 터치 후 [+렌즈 샘플] -> [CNN 학습/배포]를 누르세요.' : '플리커 + 2D-CNN 위상 동기화 검출 작동 중...';
         const flickerTick = async () => {
@@ -1051,7 +1079,7 @@
       recCtx.fillStyle = '#ffffff'; recCtx.font = 'bold ' + fontSize + 'px -apple-system, sans-serif';
       recCtx.fillText(toggleBtn.textContent, panelX + gap + singleBtnW / 2, btnY + btnH / 2);
 
-      recCtx.fillStyle = flashMode === 'ramp' ? '#af52de' : '#ff9500';
+      recCtx.fillStyle = flashMode === 'ramp' ? '#af52de' : (flashMode === 'off' ? '#2563eb' : '#ff9500');
       recCtx.beginPath(); recCtx.roundRect(panelX + gap * 2 + singleBtnW, btnY, singleBtnW, btnH, 12); recCtx.fill();
       recCtx.fillStyle = '#ffffff'; recCtx.fillText(flashModeBtn.textContent, panelX + gap * 2 + singleBtnW * 1.5, btnY + btnH / 2);
 
@@ -1151,10 +1179,11 @@
               const localPrevMax = getLocalPrevMax(refBuf, sw, x, y, 5);
               if (localPrevMax > 85) continue;
               const netSpike = (center - localPrevMax) - globalAvgShift;
-              if (netSpike < 20) continue;
+              const minRequiredSpike = (flashMode === 'off') ? 12 : 20;
+              if (netSpike < minRequiredSpike) continue;
 
               const rgbShift = computeRgbShift(data, offRgbBuf, sw, x, y);
-              if (!isConstantTorchMode && offRgbBuf && rgbShift < 0.04) continue;
+              if (flashMode !== 'off' && !isConstantTorchMode && offRgbBuf && rgbShift < 0.04) continue;
 
               rawProposals.push({
                 x: Math.round(x / scale), y: Math.round(y / scale),
