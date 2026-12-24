@@ -3,7 +3,7 @@
 <head>
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no, viewport-fit=cover" />
-  <title>AI 스마트 안경 실시간 검출기 v.1.0.1</title>
+  <title>AI 스마트 안경 실시간 검출기 v.1.0.2</title>
   <style>
     * { box-sizing: border-box; -webkit-tap-highlight-color: transparent; }
     body { margin: 0; background: #000; color: #fff; font-family: -apple-system, BlinkMacSystemFont, sans-serif; overflow: hidden; width: 100vw; height: 100dvh; }
@@ -71,7 +71,7 @@
   <div id="container">
     <video id="video" playsinline autoplay muted></video>
     <canvas id="overlay"></canvas>
-    <div id="versionBadge">v.1.0.1</div>
+    <div id="versionBadge">v.1.0.2</div>
     <div id="clockOverlay">2026-00-00 00:00:00</div>
     <button id="recBtn" type="button">
       <svg viewBox="0 0 24 24" width="24" height="24" fill="currentColor">
@@ -95,16 +95,18 @@
           <span>검출 표시 기준: <b id="confVal">68%</b></span>
           <input type="range" id="minConf" min="45" max="95" value="68" />
         </div>
-        <div class="row">
-          <span id="intLabel">고속 펄스 주기: <b id="intVal">50ms (20Hz)</b></span>
-          <input type="range" id="interval" min="40" max="300" step="10" value="50" />
+        <div class="row" id="intervalRow">
+          <span id="intLabel">점진 펄스: <b id="intVal">자동 최적화</b></span>
+          <input type="range" id="interval" min="40" max="500" step="10" value="80" />
         </div>
         <div id="status">대기 중... 카메라 시작 후 노란 박스 안에 안경을 비추세요.</div>
       </div>
     </div>
   </div>
   <script>
-    const APP_VERSION = 'v.1.0.1';
+    const APP_VERSION = 'v.1.0.2';
+    const isIOS = /iPad|iPhone|iPod/.test(navigator.userAgent) || (navigator.platform === 'MacIntel' && navigator.maxTouchPoints > 1);
+
     const video = document.getElementById('video');
     const canvas = document.getElementById('overlay');
     const ctx = canvas.getContext('2d');
@@ -133,7 +135,7 @@
     let stream = null, track = null, torchOn = false, torchSupported = false, torchChangeTime = 0;
     let strobeTimer = null, animFrameId = null, offBaseline = null, currGray = null;
     let lastTargets = new Array(), lastDetectTime = 0, lastProcessTime = 0;
-    let pulseStep = 0, touchStartY = 0;
+    let pulseStep = 0, touchStartY = 0, isConstantTorchMode = false;
 
     function pad2(n) { return String(n).padStart(2, '0'); }
     function getFormattedNow() {
@@ -152,6 +154,21 @@
     updateClocks();
     setInterval(updateClocks, 250);
 
+    function updateIntervalUI() {
+      const ms = Number(intervalInput.value);
+      const hz = (1000 / ms).toFixed(1).replace(/\.0$/, '');
+      if (flashMode === 'flicker') {
+        intLabel.innerHTML = '플리커 점멸 속도: <b id="intVal">' + ms + 'ms (' + hz + 'Hz)</b>';
+      } else {
+        if (isIOS) {
+          intLabel.innerHTML = '점진 펄스(iOS): <b id="intVal">상시 점등(ON)</b>';
+        } else {
+          intLabel.innerHTML = '점진 펄스 강도변화: <b id="intVal">' + ms + 'ms</b>';
+        }
+      }
+    }
+    updateIntervalUI();
+
     drawerHandle.addEventListener('touchstart', (e) => { touchStartY = e.touches.item(0).clientY; }, { passive: true });
     drawerHandle.addEventListener('touchend', (e) => {
       const deltaY = e.changedTouches.item(0).clientY - touchStartY;
@@ -164,25 +181,16 @@
     expSlider.oninput = async () => { document.getElementById('expVal').textContent = expSlider.value + ' EV'; await applyLowExposure(); };
     minConfInput.oninput = () => { document.getElementById('confVal').textContent = minConfInput.value + '%'; };
     intervalInput.oninput = () => {
-      const ms = Number(intervalInput.value);
-      const hz = Math.round(1000 / ms);
-      const val = ms + 'ms (' + hz + 'Hz)';
-      intLabel.innerHTML = flashMode === 'flicker'
-        ? '플리커 점멸 주기: <b id="intVal">' + val + '</b>'
-        : '고속 펄스 주기: <b id="intVal">' + val + '</b>';
+      updateIntervalUI();
       if (isRunning) startFlashController();
     };
     flashModeBtn.onclick = () => {
-      const ms = Number(intervalInput.value);
-      const hz = Math.round(1000 / ms);
-      const val = ms + 'ms (' + hz + 'Hz)';
       if (flashMode === 'flicker') {
         flashMode = 'ramp'; flashModeBtn.textContent = '플래시: 점진 펄스'; flashModeBtn.classList.add('ramp');
-        intLabel.innerHTML = '고속 펄스 주기: <b id="intVal">' + val + '</b>';
       } else {
         flashMode = 'flicker'; flashModeBtn.textContent = '플래시: 플리커'; flashModeBtn.classList.remove('ramp');
-        intLabel.innerHTML = '플리커 점멸 주기: <b id="intVal">' + val + '</b>';
       }
+      updateIntervalUI();
       if (isRunning) startFlashController();
     };
 
@@ -279,7 +287,6 @@
       }
       return initialStream;
     }
-
     async function startCamera() {
       try {
         stream = await getRearCameraWithTorch();
@@ -290,15 +297,15 @@
         torchSupported = Boolean(caps.torch);
 
         isRunning = true;
+        offBaseline = null;
         toggleBtn.textContent = '카메라 멈춤'; toggleBtn.classList.add('running');
 
         await new Promise(r => setTimeout(r, 200));
         await applyLowExposure();
         if (torchSupported) {
-          await setTorchState(true);
           startFlashController();
-          statusEl.textContent = '실시간 검출 중... 초당 20회 고속 펄스로 탐색합니다.';
         } else {
+          isConstantTorchMode = true;
           statusEl.textContent = '플래시 미지원 렌즈로 감지됨 (조명 반사 모드로 동작 중)';
         }
         animFrameId = requestAnimationFrame(processFrame);
@@ -307,7 +314,7 @@
 
     function stopCamera() {
       if (isRecording) stopRecording();
-      isRunning = false;
+      isRunning = false; isConstantTorchMode = false;
       if (strobeTimer) { clearTimeout(strobeTimer); strobeTimer = null; }
       if (animFrameId) { cancelAnimationFrame(animFrameId); animFrameId = null; }
       if (track) { try { track.applyConstraints({ advanced: new Array({ torch: false }) }); } catch (e) {} track.stop(); track = null; }
@@ -339,46 +346,75 @@
       isBusyApplying = false;
     }
 
-    async function setTorchState(on) {
-      if (!track || !torchSupported) return;
-      if (isBusyApplying) return;
+    async function setTorchState(on, strength = 1.0) {
+      if (!track || !torchSupported || isBusyApplying) return;
       isBusyApplying = true;
       try {
-        await track.applyConstraints({ advanced: new Array({ torch: on }) });
+        const constraint = { torch: on };
+        if (on && strength < 1.0) constraint.torchStrength = strength;
+        await track.applyConstraints({ advanced: new Array(constraint) });
         torchOn = on;
         torchChangeTime = performance.now();
-      } catch (e) {}
+      } catch (e) {
+        try {
+          await track.applyConstraints({ advanced: new Array({ torch: on }) });
+          torchOn = on;
+          torchChangeTime = performance.now();
+        } catch (err) {}
+      }
       isBusyApplying = false;
     }
 
-    // 초당 약 20회(기본 50ms) 고속 점진 펄스 컨트롤러
     function startFlashController() {
       if (strobeTimer) clearTimeout(strobeTimer);
       pulseStep = 0;
-      // 배수 패턴: 1배(50ms) -> 1.5배(75ms) -> 2배(100ms) -> 2.5배(125ms) -> 1.5배 -> 1배
-      const pulseMultipliers = new Array(1.0, 1.5, 2.0, 2.5, 1.5, 1.0);
-      const tick = async () => {
-        if (!isRunning || !track || !torchSupported) return;
-        const baseMs = Number(intervalInput.value); // 기본 50ms (초당 20회)
-        if (flashMode === 'flicker') {
-          await setTorchState(!torchOn);
-          if (isRunning) strobeTimer = setTimeout(tick, Math.max(40, baseMs));
-        } else {
-          if (!torchOn) {
-            await setTorchState(true);
-            const mult = pulseMultipliers.at(pulseStep);
-            pulseStep = (pulseStep + 1) % pulseMultipliers.length;
-            const onDelay = Math.max(45, Math.round(baseMs * mult));
-            if (isRunning) strobeTimer = setTimeout(tick, onDelay);
-          } else {
-            await setTorchState(false);
-            // 기준 프레임(OFF) 확보를 위한 최소 암전 시간 보장
-            const offDelay = Math.max(50, baseMs);
-            if (isRunning) strobeTimer = setTimeout(tick, offDelay);
+
+      if (!isRunning || !track || !torchSupported) return;
+
+      if (flashMode === 'flicker') {
+        isConstantTorchMode = false;
+        statusEl.textContent = '플리커 모드 작동 중... 설정 속도로 점멸하며 검출합니다.';
+        const flickerTick = async () => {
+          if (!isRunning || !track || flashMode !== 'flicker') return;
+          const intervalMs = Math.max(40, Number(intervalInput.value));
+          await setTorchState(!torchOn, 1.0);
+          if (isRunning && flashMode === 'flicker') {
+            strobeTimer = setTimeout(flickerTick, intervalMs);
           }
-        }
-      };
-      strobeTimer = setTimeout(tick, 60);
+        };
+        strobeTimer = setTimeout(flickerTick, 50);
+        return;
+      }
+
+      if (isIOS) {
+        isConstantTorchMode = true;
+        offBaseline = null;
+        setTorchState(true, 1.0);
+        statusEl.textContent = '점진 펄스(iOS): 플래시 상시 점등 상태로 연속 검출 중입니다.';
+      } else {
+        isConstantTorchMode = true;
+        offBaseline = null;
+        const waveLevels = new Array(0.25, 0.45, 0.7, 1.0, 0.7, 0.45);
+        statusEl.textContent = '점진 펄스(Android): 상시 점등 상태로 플래시 강도를 조절합니다.';
+
+        const androidRampTick = async () => {
+          if (!isRunning || !track || flashMode !== 'ramp' || isIOS) return;
+          const stepMs = Math.max(40, Number(intervalInput.value));
+          const level = waveLevels.at(pulseStep);
+          pulseStep = (pulseStep + 1) % waveLevels.length;
+
+          await setTorchState(true, level);
+          if (isRunning && flashMode === 'ramp') {
+            strobeTimer = setTimeout(androidRampTick, stepMs);
+          }
+        };
+
+        setTorchState(true, 0.25).then(() => {
+          if (isRunning && flashMode === 'ramp') {
+            strobeTimer = setTimeout(androidRampTick, Math.max(40, Number(intervalInput.value)));
+          }
+        });
+      }
     }
     function getGuideRect(vw, vh) {
       const screenW = window.innerWidth || vw;
@@ -496,7 +532,7 @@
         const rowStartY = btnY + btnH + Math.round(vh * 0.03), rowGap = Math.round(vh * 0.036);
         recCtx.fillText('카메라 노출: ' + expSlider.value + ' EV', panelX + gap + 4, rowStartY);
         recCtx.fillText('검출 표시 기준: ' + minConfInput.value + '%', panelX + gap + 4, rowStartY + rowGap);
-        recCtx.fillText('펄스 주기: ' + intervalInput.value + 'ms', panelX + gap + 4, rowStartY + rowGap * 2);
+        recCtx.fillText(intLabel.textContent, panelX + gap + 4, rowStartY + rowGap * 2);
         recCtx.fillStyle = '#ffd60a'; recCtx.textAlign = 'center';
         recCtx.fillText(statusEl.textContent, vw / 2, panelY + panelH - Math.round(vh * 0.022));
       }
@@ -520,7 +556,6 @@
       if (n7 <= limit) darkCount++;
       if (n8 <= limit) darkCount++;
 
-      // 8방향 중 최소 6방향 이상이 어두우면 점 광원으로 인정 (약간의 손떨림/번짐 허용)
       if (darkCount < 6) return 0;
 
       const avgNear = (n1 + n2 + n3 + n4 + n5 + n6 + n7 + n8) / 8;
@@ -556,13 +591,23 @@
       const fullGuide = getGuideRect(vw, vh);
       const elapsed = now - torchChangeTime;
 
-      // 고속 점멸에 맞춰 기준 프레임 갱신 대기 시간 단축 (42ms)
-      if ((!torchOn && elapsed > 42) || (!torchSupported && !offBaseline)) {
-        if (!offBaseline || offBaseline.length !== pixelCount) offBaseline = new Uint8Array(pixelCount);
-        offBaseline.set(currGray);
+      if (!isConstantTorchMode) {
+        if (!torchOn && elapsed > 38) {
+          if (!offBaseline || offBaseline.length !== pixelCount) offBaseline = new Uint8Array(pixelCount);
+          offBaseline.set(currGray);
+        }
+      } else {
+        if (!offBaseline || offBaseline.length !== pixelCount) {
+          offBaseline = new Uint8Array(pixelCount);
+          offBaseline.set(currGray);
+        } else {
+          for (let k = 0; k < pixelCount; k += 4) {
+            offBaseline[k] = (offBaseline[k] * 7 + currGray[k]) >> 3;
+          }
+        }
       }
 
-      const canDetect = (torchOn && elapsed > 38) || !torchSupported;
+      const canDetect = isConstantTorchMode || (torchOn && elapsed > 35) || !torchSupported;
       if (canDetect && offBaseline && offBaseline.length === pixelCount) {
         const candidates = new Array();
         const minThreshold = Number(minConfInput.value);
@@ -578,27 +623,26 @@
           for (let x = startX; x < endX; x++) {
             const idx = rowOffset + x;
             const center = currGray[idx];
-            const diff = center - offBaseline[idx];
+            const baseIdx = idx & ~3;
+            const diff = center - offBaseline[isConstantTorchMode ? baseIdx : idx];
 
-            // 1차 관문: 밝기 기준을 160 / 반사 변화량 34로 완화하여 감지율 향상
-            if (center > 160 && diff > 34) {
-              // 2차 관문: 근거리(반경 5px) 및 중거리(반경 3px) 8방향 중 더 선명한 대비 선택
+            const passFirstGate = isConstantTorchMode
+              ? (center > 170 && diff > 16)
+              : (center > 160 && diff > 32);
+
+            if (passFirstGate) {
               const drop3 = evaluateRing(currGray, sw, x, y, 3, center);
               const drop5 = evaluateRing(currGray, sw, x, y, 5, center);
               const peakDrop = Math.max(drop3, drop5);
 
               if (peakDrop < 36) continue;
 
-              // 3차 관문: 6픽셀 외곽 배경이 하얗게 날아간 영역 제외
               const farAvg = (currGray[up6 + x] + currGray[dn6 + x] + currGray[rowOffset + (x - 6)] + currGray[rowOffset + (x + 6)]) / 4;
               if (farAvg > 160) continue;
 
-              // 신뢰도 가중치 재조정: 반사 변화량(diff) 비중 강화
-              const confidence = Math.min(99, Math.round(
-                Math.min(peakDrop / 95, 1) * 40 +
-                Math.min(diff / 85, 1) * 40 +
-                (center / 255) * 20
-              ));
+              const confidence = isConstantTorchMode
+                ? Math.min(99, Math.round(Math.min(peakDrop / 90, 1) * 55 + Math.min(diff / 55, 1) * 20 + (center / 255) * 25))
+                : Math.min(99, Math.round(Math.min(peakDrop / 95, 1) * 40 + Math.min(diff / 85, 1) * 40 + (center / 255) * 20));
 
               if (confidence >= minThreshold) {
                 candidates.push({ x: Math.round(x / scale), y: Math.round(y / scale), conf: confidence });
