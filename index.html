@@ -3,8 +3,7 @@
 <head>
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no, viewport-fit=cover" />
-  <title>AI 불법 초소형 카메라 검출기 v.1.2.1 (2D-CNN)</title>
-  
+  <title>AI 불법 초소형 카메라 검출기 v.1.2.3 (2D-CNN)</title>
   <style>
     * { box-sizing: border-box; -webkit-tap-highlight-color: transparent; }
     body { margin: 0; background: #000; color: #fff; font-family: -apple-system, BlinkMacSystemFont, sans-serif; overflow: hidden; width: 100vw; height: 100dvh; }
@@ -90,13 +89,12 @@
     #drawerHandle { width: 100%; padding: 7px 0 9px; cursor: ns-resize; touch-action: none; display: flex; justify-content: center; align-items: center; }
     .handle-bar { width: 44px; height: 5px; border-radius: 999px; background: rgba(255, 255, 255, 0.45); }
     .btn-group { display: flex; gap: 8px; }
-    .btn-group button { color: #fff; border: none; padding: 13px 10px; min-height: 48px; border-radius: 12px; font-size: 15px; font-weight: 700; flex: 1; cursor: pointer; }
+    .btn-group button { color: #fff; border: none; padding: 13px 10px; min-height: 48px; border-radius: 12px; font-size: 14.5px; font-weight: 700; flex: 1; cursor: pointer; }
     #toggleBtn { background: #34c759; }
     #toggleBtn.running { background: #ff3b30; }
     #flashModeBtn { background: #ff9500; }
     #flashModeBtn.ramp { background: #af52de; }
     #flashModeBtn.off { background: #2563eb; }
-
     #collapsibleArea { overflow: hidden; max-height: 420px; opacity: 1; margin-top: 10px; transition: max-height 0.28s ease, opacity 0.22s ease; }
     #ui.collapsed #collapsibleArea { max-height: 0; opacity: 0; margin-top: 0; pointer-events: none; }
     .row { display: flex; justify-content: space-between; align-items: center; font-size: 13px; margin-top: 8px; gap: 8px; }
@@ -501,7 +499,6 @@
         getPendingList: () => pendingItems
       };
     })();
-
     const video = document.getElementById('video'), canvas = document.getElementById('overlay'), ctx = canvas.getContext('2d');
     const offCanvas = document.createElement('canvas'), offCtx = offCanvas.getContext('2d', { willReadFrequently: true });
     const cnnCanvas = document.createElement('canvas'); cnnCanvas.width = 32; cnnCanvas.height = 32;
@@ -612,7 +609,7 @@
         if (isAdminMode) await LensCNN.fetchPendingQueue();
         updateAiStatUI();
       }).catch(() => {});
-    }, 300);
+    }, 200);
     function mapScreenToVideo(clientX, clientY) {
       const rect = canvas.getBoundingClientRect();
       const vw = video.videoWidth || 1280, vh = video.videoHeight || 720;
@@ -792,7 +789,6 @@
       updateIntervalUI();
       if (isRunning) startFlashController();
     };
-
     recBtn.onclick = () => {
       if (!isRunning) { statusEl.textContent = '먼저 [카메라 시작] 버튼을 눌러주세요.'; return; }
       if (isRecording) stopRecording(); else startRecording();
@@ -876,7 +872,7 @@
         toggleBtn.textContent = '카메라 멈춤'; toggleBtn.classList.add('running');
         await new Promise(r => setTimeout(r, 200)); await applyLowExposure();
         if (torchSupported) startFlashController();
-        else { isConstantTorchMode = true; statusEl.textContent = '플래시 미지원 렌즈로 감지됨 (2D-CNN 광학 반사 모드로 동작 중)'; }
+        else { isConstantTorchMode = true; statusEl.textContent = '플래시 미지원 렌즈로 감지됨 (야간 IR / 2D-CNN 광학 반사 모드 작동 중)'; }
         animFrameId = requestAnimationFrame(processFrame);
       } catch (err) { statusEl.textContent = '카메라 접근 실패: HTTPS 및 권한을 확인하세요.'; }
     }
@@ -945,6 +941,7 @@
       }
 
       if (!torchSupported) return;
+      if (flashMode === 'flicker') {
         isConstantTorchMode = false; offBaseline = null; offRgbBuf = null;
         statusEl.textContent = isAdminMode ? '[플리커] 렌즈 터치 후 [+렌즈 샘플] -> [CNN 학습/배포]를 누르세요.' : '플리커 + 2D-CNN 위상 동기화 검출 작동 중...';
         const flickerTick = async () => {
