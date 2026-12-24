@@ -60,6 +60,7 @@
     #status { font-size: 13px; line-height: 1.4; color: #ffd60a; margin-top: 12px; padding-top: 10px; border-top: 1px solid rgba(255, 255, 255, 0.12); }
   </style>
 </head>
+
 <body>
   <div id="container">
     <video id="video" playsinline autoplay muted></video>
@@ -174,6 +175,7 @@
       if (!isRunning) { statusEl.textContent = '먼저 [카메라 시작] 버튼을 눌러주세요.'; return; }
       if (isRecording) stopRecording(); else startRecording();
     };
+
     function fallbackDownload(blob, fileName) {
       const url = URL.createObjectURL(blob);
       const a = document.createElement('a');
@@ -188,7 +190,7 @@
         recCanvas.width = video.videoWidth || 1280;
         recCanvas.height = video.videoHeight || 720;
         const canvasStream = recCanvas.captureStream(25);
-        recordedChunks = [];
+        recordedChunks = new Array();
         let mimeType = '';
         if (MediaRecorder.isTypeSupported('video/mp4')) mimeType = 'video/mp4';
         else if (MediaRecorder.isTypeSupported('video/webm;codecs=vp9')) mimeType = 'video/webm;codecs=vp9';
@@ -202,10 +204,10 @@
           const nowStr = new Date().toISOString().replace(/[:.]/g, '-').slice(0, 19);
           const fileName = 'glasses-detect-' + nowStr + '.' + ext;
           const blob = new Blob(recordedChunks, { type: blobType });
-          const file = new File([blob], fileName, { type: blobType });
-          if (navigator.canShare && navigator.canShare({ files: [file] })) {
+          const file = new File(new Array(blob), fileName, { type: blobType });
+          if (navigator.canShare && navigator.canShare({ files: new Array(file) })) {
             try {
-              await navigator.share({ files: [file], title: 'AI 안경 검출 녹화 영상' });
+              await navigator.share({ files: new Array(file), title: 'AI 안경 검출 녹화 영상' });
               statusEl.textContent = '공유 창에서 [비디오 저장]을 누르면 사진첩에 저장됩니다.';
               return;
             } catch (err) {
@@ -237,7 +239,7 @@
         video: { facingMode: { ideal: 'environment' }, width: { ideal: 1280 }, height: { ideal: 720 } },
         audio: false
       });
-      const initialTrack = initialStream.getVideoTracks()[0];
+      const initialTrack = initialStream.getVideoTracks().at(0);
       const caps = initialTrack.getCapabilities ? initialTrack.getCapabilities() : {};
       if (caps.torch) return initialStream;
 
@@ -252,7 +254,7 @@
             video: { deviceId: { exact: dev.deviceId }, width: { ideal: 1280 }, height: { ideal: 720 } },
             audio: false
           });
-          const testTrack = testStream.getVideoTracks()[0];
+          const testTrack = testStream.getVideoTracks().at(0);
           const testCaps = testTrack.getCapabilities ? testTrack.getCapabilities() : {};
           if (testCaps.torch) {
             initialStream.getTracks().forEach(t => t.stop());
@@ -269,7 +271,7 @@
         stream = await getRearCameraWithTorch();
         video.srcObject = stream;
         await video.play();
-        track = stream.getVideoTracks()[0];
+        track = stream.getVideoTracks().at(0);
         const caps = track.getCapabilities ? track.getCapabilities() : {};
         torchSupported = Boolean(caps.torch);
 
@@ -294,9 +296,9 @@
       isRunning = false;
       if (strobeTimer) { clearTimeout(strobeTimer); strobeTimer = null; }
       if (animFrameId) { cancelAnimationFrame(animFrameId); animFrameId = null; }
-      if (track) { try { track.applyConstraints({ advanced: [{ torch: false }] }); } catch (e) {} track.stop(); track = null; }
+      if (track) { try { track.applyConstraints({ advanced: new Array({ torch: false }) }); } catch (e) {} track.stop(); track = null; }
       if (stream) { stream.getTracks().forEach(t => t.stop()); stream = null; }
-      video.srcObject = null; torchOn = false; offBaseline = null; currGray = null; lastTargets = [];
+      video.srcObject = null; torchOn = false; offBaseline = null; currGray = null; lastTargets = new Array();
       ctx.clearRect(0, 0, canvas.width, canvas.height);
       toggleBtn.textContent = '카메라 시작'; toggleBtn.classList.remove('running');
       statusEl.textContent = '카메라가 정지되었습니다.';
@@ -308,7 +310,7 @@
       try {
         const caps = track.getCapabilities();
         const baseEv = Number(expSlider.value);
-        const advanced = [];
+        const advanced = new Array();
         if (caps.exposureCompensation) {
           const targetEv = Math.max(caps.exposureCompensation.min, Math.min(caps.exposureCompensation.max, baseEv));
           advanced.push({ exposureCompensation: targetEv });
@@ -327,7 +329,7 @@
       if (!track || !torchSupported || isBusyApplying) return;
       isBusyApplying = true;
       try {
-        await track.applyConstraints({ advanced: [{ torch: on }] });
+        await track.applyConstraints({ advanced: new Array({ torch: on }) });
         torchOn = on;
         torchChangeTime = performance.now();
       } catch (e) {}
@@ -337,7 +339,7 @@
     function startFlashController() {
       if (strobeTimer) clearTimeout(strobeTimer);
       pulseStep = 0;
-      const pulseDurations =;
+      const pulseDurations = new Array(130, 220, 340, 480, 340, 220);
       const tick = async () => {
         if (!isRunning || !track || !torchSupported) return;
         const baseStepMs = Number(intervalInput.value);
@@ -347,7 +349,7 @@
         } else {
           if (!torchOn) {
             await setTorchState(true);
-            const onTime = Math.round(pulseDurations[pulseStep] * (baseStepMs / 350));
+            const onTime = Math.round(pulseDurations.at(pulseStep) * (baseStepMs / 350));
             pulseStep = (pulseStep + 1) % pulseDurations.length;
             if (isRunning) strobeTimer = setTimeout(tick, Math.max(120, onTime));
           } else {
@@ -358,6 +360,7 @@
       };
       strobeTimer = setTimeout(tick, 100);
     }
+
     function getGuideRect(vw, vh) {
       const screenW = window.innerWidth || vw;
       const screenH = window.innerHeight || vh;
@@ -472,6 +475,7 @@
       }
       recCtx.restore();
     }
+
     function processFrame(now) {
       if (!isRunning) return;
       animFrameId = requestAnimationFrame(processFrame);
@@ -578,3 +582,4 @@
   </script>
 </body>
 </html>
+
