@@ -3,14 +3,14 @@
 <head>
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no, viewport-fit=cover" />
-  <title>AI 불법 초소형 카메라 검출기 v.1.2.5</title>
+  <title>AI 불법 초소형 카메라 검출기 v.1.2.6</title>
   <style>
     * { box-sizing: border-box; -webkit-tap-highlight-color: transparent; }
     body { margin: 0; background: #000; color: #fff; font-family: -apple-system, BlinkMacSystemFont, sans-serif; overflow: hidden; width: 100vw; height: 100dvh; }
     #container { position: relative; width: 100%; height: 100dvh; }
     video, canvas { position: absolute; top: 0; left: 0; width: 100%; height: 100%; object-fit: cover; }
-    #video { filter: url(#liveRgbFilter); -webkit-filter: url(#liveRgbFilter); }
-    #overlay { touch-action: manipulation; }
+    #renderCanvas { z-index: 1; pointer-events: none; }
+    #overlay { z-index: 2; touch-action: manipulation; }
     #leftTopStack {
       position: absolute; top: max(12px, env(safe-area-inset-top)); left: 12px;
       display: flex; flex-direction: column; align-items: flex-start; gap: 6px;
@@ -96,7 +96,7 @@
     #flashModeBtn { background: #ff9500; }
     #flashModeBtn.ramp { background: #af52de; }
     #flashModeBtn.off { background: #2563eb; }
-    #collapsibleArea { overflow: hidden; max-height: 480px; opacity: 1; margin-top: 10px; transition: max-height 0.28s ease, opacity 0.22s ease; }
+    #collapsibleArea { overflow: hidden; max-height: 520px; opacity: 1; margin-top: 10px; transition: max-height 0.28s ease, opacity 0.22s ease; }
     #ui.collapsed #collapsibleArea { max-height: 0; opacity: 0; margin-top: 0; pointer-events: none; }
     .row { display: flex; justify-content: space-between; align-items: center; font-size: 13px; margin-top: 8px; gap: 8px; }
     input[type="range"] { width: 46%; height: 24px; accent-color: #34c759; }
@@ -120,14 +120,16 @@
     #openReviewBtn { background: #7c3aed; width: 100%; border: none; border-radius: 8px; padding: 10px; font-size: 13px; font-weight: 700; color: #fff; cursor: pointer; }
     .rgb-grid { display: flex; flex-direction: column; gap: 5px; text-align: left; }
     .rgb-row { display: flex; justify-content: space-between; align-items: center; font-size: 11.5px; font-weight: 700; }
-    .rgb-row input[type="range"] { width: 54%; height: 20px; }
+    .rgb-row input[type="range"] { width: 52%; height: 20px; }
     #rGainSlider { accent-color: #ef4444; }
     #gGainSlider { accent-color: #22c55e; }
     #bGainSlider { accent-color: #3b82f6; }
-    #satBoostSlider { accent-color: #eab308; }
-    .rgb-presets { display: flex; gap: 6px; margin-top: 6px; }
-    .rgb-presets button { flex: 1; border: none; border-radius: 7px; padding: 6px 4px; font-size: 11px; font-weight: 800; color: #fff; cursor: pointer; background: #3f3f46; }
-    #prismPresetBtn { background: #9333ea; }
+    #contrastSlider { accent-color: #eab308; }
+    .rgb-presets { display: grid; grid-template-columns: 1fr 1fr; gap: 5px; margin-top: 7px; }
+    .rgb-presets button { border: none; border-radius: 7px; padding: 7px 4px; font-size: 11px; font-weight: 800; color: #fff; cursor: pointer; background: #3f3f46; }
+    #nvgPresetBtn { background: #15803d; }
+    #irRedPresetBtn { background: #b91c1c; }
+    #prismPresetBtn { background: #7e22ce; }
     #status { font-size: 12.5px; line-height: 1.35; color: #ffd60a; margin-top: 10px; padding-top: 8px; border-top: 1px solid rgba(255, 255, 255, 0.12); }
     #adminModal {
       position: fixed; inset: 0; background: rgba(0, 0, 0, 0.82); backdrop-filter: blur(8px);
@@ -182,20 +184,13 @@
   </style>
 </head>
 <body>
-  <svg width="0" height="0" style="position:absolute; pointer-events:none;">
-    <defs>
-      <filter id="liveRgbFilter" color-interpolation-filters="sRGB">
-        <feColorMatrix id="rgbColorMatrix" type="matrix" values="1 0 0 0 0  0 1 0 0 0  0 0 1 0 0  0 0 0 1 0" />
-      </filter>
-    </defs>
-  </svg>
-
   <div id="container">
     <video id="video" playsinline autoplay muted></video>
+    <canvas id="renderCanvas"></canvas>
     <canvas id="overlay"></canvas>
 
     <div id="leftTopStack">
-      <div id="versionBadge">v.1.2.5</div>
+      <div id="versionBadge">v.1.2.6</div>
       <div id="visitorBadge" title="누적 방문자 수">
         <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round">
           <path d="M1 12s4-7 11-7 11 7 11 7-4 7-11 7-11-7-11-7z"/>
@@ -244,7 +239,7 @@
           <div class="admin-tabs">
             <button id="tabTrainBtn" class="selected" type="button">학습 모드</button>
             <button id="tabReviewBtn" type="button">검토 모드</button>
-            <button id="tabRgbBtn" type="button">RGB 색감</button>
+            <button id="tabRgbBtn" type="button">광학 필터</button>
           </div>
           <div id="trainModeBox">
             <div class="admin-stat" id="aiSampleStat">AI 메모리: 렌즈 0 / 오탐 0 | 대기함: 0</div>
@@ -261,24 +256,26 @@
           <div id="rgbModeBox" style="display:none;">
             <div class="rgb-grid">
               <div class="rgb-row">
-                <span style="color:#fca5a5;">R(적색) 게인: <b id="rGainVal">1.0x</b></span>
-                <input type="range" id="rGainSlider" min="0.4" max="2.2" step="0.1" value="1.0" />
+                <span style="color:#fca5a5;">R(적색) 출력: <b id="rGainVal">1.0x</b></span>
+                <input type="range" id="rGainSlider" min="0.0" max="2.5" step="0.1" value="1.0" />
               </div>
               <div class="rgb-row">
-                <span style="color:#86efac;">G(녹색) 게인: <b id="gGainVal">1.0x</b></span>
-                <input type="range" id="gGainSlider" min="0.4" max="2.2" step="0.1" value="1.0" />
+                <span style="color:#86efac;">G(녹색) 출력: <b id="gGainVal">1.0x</b></span>
+                <input type="range" id="gGainSlider" min="0.0" max="2.5" step="0.1" value="1.0" />
               </div>
               <div class="rgb-row">
-                <span style="color:#93c5fd;">B(청색) 게인: <b id="bGainVal">1.0x</b></span>
-                <input type="range" id="bGainSlider" min="0.4" max="2.2" step="0.1" value="1.0" />
+                <span style="color:#93c5fd;">B(청색) 출력: <b id="bGainVal">1.0x</b></span>
+                <input type="range" id="bGainSlider" min="0.0" max="2.5" step="0.1" value="1.0" />
               </div>
               <div class="rgb-row">
-                <span style="color:#fde047;">채도 증폭(프리즘): <b id="satBoostVal">1.0x</b></span>
-                <input type="range" id="satBoostSlider" min="1.0" max="3.5" step="0.1" value="1.0" />
+                <span style="color:#fde047;">광원 대비(암부컷): <b id="contrastVal">1.0x</b></span>
+                <input type="range" id="contrastSlider" min="1.0" max="4.0" step="0.2" value="1.0" />
               </div>
             </div>
             <div class="rgb-presets">
-              <button id="prismPresetBtn" type="button">프리즘 강조 프리셋</button>
+              <button id="nvgPresetBtn" type="button">야간투시경(녹색단독)</button>
+              <button id="irRedPresetBtn" type="button">IR 적색광원 강조</button>
+              <button id="prismPresetBtn" type="button">프리즘 색수차</button>
               <button id="resetRgbBtn" type="button">기본 색감 복원</button>
             </div>
           </div>
@@ -287,7 +284,6 @@
       </div>
     </div>
   </div>
-
   <div id="adminModal">
     <div class="modal-card">
       <div class="modal-title">
@@ -313,8 +309,9 @@
       <button id="closeZoomBtn" type="button">닫기</button>
     </div>
   </div>
+
   <script>
-    const APP_VERSION = 'v.1.2.5';
+    const APP_VERSION = 'v.1.2.6';
     const FIREBASE_DB_URL = 'https://ai-cheating-detect-default-rtdb.firebaseio.com/';
     const ADMIN_PASSCODE = '0000';
     const isIOS = /iPad|iPhone|iPod/.test(navigator.userAgent) || (navigator.platform === 'MacIntel' && navigator.maxTouchPoints > 1);
@@ -327,7 +324,6 @@
       let negRawPatches = new Array();
       let pendingItems = new Array();
 
-      // 32x32 패치의 정중앙 16x16(반지름 7px 이내) 초밀착 프리즘 광학 특징 벡터 추출
       function extractCompactFeature(patch32, dx = 0, dy = 0) {
         const cx = 15.5 + dx, cy = 15.5 + dy;
         let cSum = 0, cCnt = 0, cR = 0, cG = 0, cB = 0;
@@ -364,7 +360,6 @@
         const cr = cR / cTot, cg = cG / cTot, cb = cB / cTot;
         const rr = r1R / r1Tot, rg = r1G / r1Tot, rb = r1B / r1Tot;
 
-        // 중심 코어와 1차 테두리 링 간의 공간적 프리즘 색분리 거리
         const prismDist = Math.hypot(cr - rr, cg - rg, cb - rb);
         const coreContrast = Math.max(0, cLum - r1Lum);
         const outerContrast = Math.max(0, cLum - r2Lum);
@@ -399,22 +394,19 @@
         }
       }
 
-      // 기본 검출률을 절대 깎지 않으면서 학습된 사례만 핀셋 보정하는 추론기
       function predictPatch(patchFloat32, meta = {}) {
         const f = extractCompactFeature(patchFloat32, 0, 0);
         const coreContrast = f[3], outerContrast = f[4], prismDist = f[5], maxDisp = f[6];
         const spatialPrism = meta.prismShift || 0;
 
-        // 1. 고정 기본 광학 점수 (학습 데이터 유무와 무관하게 항상 일정한 기본 검출률 보장)
         let baseScore = 0.48
           + Math.min(0.24, coreContrast * 0.65)
           + Math.min(0.14, outerContrast * 0.35)
           + Math.min(0.16, prismDist * 0.32 + spatialPrism * 0.85)
           + Math.min(0.08, maxDisp * 0.18);
 
-        if (f[2] > 0.55) baseScore -= 0.22; // 주변 배경 전체가 밝은 면반사 감점
+        if (f[2] > 0.55) baseScore -= 0.22;
 
-        // 2. 사용자 학습 메모리 핀셋 보정 (닮은 사례에만 정확히 가산/차단)
         let maxPosSim = 0, maxNegSim = 0;
         for (const proto of posPrototypes) {
           const sim = cosineSimilarity(f, proto);
@@ -426,9 +418,9 @@
         }
 
         let adjustment = 0;
-        if (maxPosSim > 0.94) adjustment += (maxPosSim - 0.94) * 3.2; // 학습된 렌즈와 94% 이상 유사 시 가산
+        if (maxPosSim > 0.94) adjustment += (maxPosSim - 0.94) * 3.2;
         if (maxNegSim > 0.95 && maxNegSim > maxPosSim) {
-          adjustment -= (maxNegSim - 0.95) * 6.5; // 학습된 오탐 패턴과 95% 이상 일치 시 핀셋 차단
+          adjustment -= (maxNegSim - 0.95) * 6.5;
         }
 
         return Math.max(0.01, Math.min(0.99, baseScore + adjustment));
@@ -439,6 +431,7 @@
         saveLocal();
         return true;
       }
+
       function saveLocal() {
         try {
           const cPos = posRawPatches.slice(-30).map(s => Array.from(s).map(v => Number(v.toFixed(2))));
@@ -564,7 +557,10 @@
         getPendingList: () => pendingItems
       };
     })();
-    const video = document.getElementById('video'), canvas = document.getElementById('overlay'), ctx = canvas.getContext('2d');
+
+    const video = document.getElementById('video');
+    const renderCanvas = document.getElementById('renderCanvas'), renderCtx = renderCanvas.getContext('2d', { alpha: false });
+    const canvas = document.getElementById('overlay'), ctx = canvas.getContext('2d');
     const offCanvas = document.createElement('canvas'), offCtx = offCanvas.getContext('2d', { willReadFrequently: true });
     const cnnCanvas = document.createElement('canvas'); cnnCanvas.width = 32; cnnCanvas.height = 32;
     const cnnCtx = cnnCanvas.getContext('2d', { willReadFrequently: true });
@@ -572,11 +568,10 @@
     const thumbCtx = thumbCanvas.getContext('2d');
     const recCanvas = document.createElement('canvas'), recCtx = recCanvas.getContext('2d');
 
-    const rgbColorMatrix = document.getElementById('rgbColorMatrix');
     const rGainSlider = document.getElementById('rGainSlider'), gGainSlider = document.getElementById('gGainSlider');
-    const bGainSlider = document.getElementById('bGainSlider'), satBoostSlider = document.getElementById('satBoostSlider');
+    const bGainSlider = document.getElementById('bGainSlider'), contrastSlider = document.getElementById('contrastSlider');
     const rGainVal = document.getElementById('rGainVal'), gGainVal = document.getElementById('gGainVal');
-    const bGainVal = document.getElementById('bGainVal'), satBoostVal = document.getElementById('satBoostVal');
+    const bGainVal = document.getElementById('bGainVal'), contrastVal = document.getElementById('contrastVal');
 
     const visitorCountText = document.getElementById('visitorCountText');
     const adminEntryBtn = document.getElementById('adminEntryBtn'), adminPanel = document.getElementById('adminPanel');
@@ -593,7 +588,8 @@
     const adminModal = document.getElementById('adminModal'), pendingListEl = document.getElementById('pendingList');
     const zoomModal = document.getElementById('zoomModal'), zoomImg = document.getElementById('zoomImg'), zoomMeta = document.getElementById('zoomMeta');
 
-    let rgbState = { r: 1.0, g: 1.0, b: 1.0, sat: 1.0 };
+    let rgbState = { r: 1.0, g: 1.0, b: 1.0, contrast: 1.0, isCustom: false };
+    let lutR = new Uint8ClampedArray(256), lutG = new Uint8ClampedArray(256), lutB = new Uint8ClampedArray(256);
     let currentVisitorCount = 0;
     let isAdminMode = localStorage.getItem('lens_ai_is_admin') === 'true', adminSubMode = 'train';
     let isRunning = false, isBusyApplying = false, isRecording = false;
@@ -604,59 +600,62 @@
     let lastDetectTime = 0, lastProcessTime = 0, lastAutoSubmitTime = 0;
     let pulseStep = 0, touchStartY = 0, isConstantTorchMode = false, manualPin = null, peakPinPatch = null, peakPinScore = -1;
 
-    function buildColorMatrixValues(rG, gG, bG, s) {
-      const lr = 0.2126, lg = 0.7152, lb = 0.0722;
-      const sr = (1 - s) * lr, sg = (1 - s) * lg, sb = (1 - s) * lb;
-      const m00 = (sr + s) * rG, m01 = sg * rG, m02 = sb * rG;
-      const m10 = sr * gG, m11 = (sg + s) * gG, m12 = sb * gG;
-      const m20 = sr * bG, m21 = sg * bG, m22 = (sb + s) * bG;
-      return new Array(
-        m00.toFixed(3), m01.toFixed(3), m02.toFixed(3), '0', '0',
-        m10.toFixed(3), m11.toFixed(3), m12.toFixed(3), '0', '0',
-        m20.toFixed(3), m21.toFixed(3), m22.toFixed(3), '0', '0',
-        '0', '0', '0', '1', '0'
-      ).join(' ');
-    }
-
-    function applyLiveRgbFilter() {
+    function rebuildColorLUT() {
       rgbState.r = Number(rGainSlider.value);
       rgbState.g = Number(gGainSlider.value);
       rgbState.b = Number(bGainSlider.value);
-      rgbState.sat = Number(satBoostSlider.value);
-      rGainVal.textContent = rgbState.r.toFixed(1) + 'x';
-      gGainVal.textContent = rgbState.g.toFixed(1) + 'x';
-      bGainVal.textContent = rgbState.b.toFixed(1) + 'x';
-      satBoostVal.textContent = rgbState.sat.toFixed(1) + 'x';
-      if (rgbColorMatrix) {
-        rgbColorMatrix.setAttribute('values', buildColorMatrixValues(rgbState.r, rgbState.g, rgbState.b, rgbState.sat));
+      rgbState.contrast = Number(contrastSlider.value);
+
+      rGainVal.textContent = rgbState.r === 0 ? 'OFF (0.0x)' : rgbState.r.toFixed(1) + 'x';
+      gGainVal.textContent = rgbState.g === 0 ? 'OFF (0.0x)' : rgbState.g.toFixed(1) + 'x';
+      bGainVal.textContent = rgbState.b === 0 ? 'OFF (0.0x)' : rgbState.b.toFixed(1) + 'x';
+      contrastVal.textContent = rgbState.contrast.toFixed(1) + 'x';
+
+      rgbState.isCustom = (rgbState.r !== 1.0 || rgbState.g !== 1.0 || rgbState.b !== 1.0 || rgbState.contrast !== 1.0);
+      const cutThreshold = (rgbState.contrast - 1.0) * 28;
+
+      for (let i = 0; i < 256; i++) {
+        const adjBase = Math.max(0, (i - cutThreshold) * rgbState.contrast);
+        lutR[i] = Math.min(255, Math.round(adjBase * rgbState.r));
+        lutG[i] = Math.min(255, Math.round(adjBase * rgbState.g));
+        lutB[i] = Math.min(255, Math.round(adjBase * rgbState.b));
       }
     }
+    rebuildColorLUT();
 
     function applyRgbToPixel(r, g, b) {
-      const lum = 0.2126 * r + 0.7152 * g + 0.0722 * b;
-      const s = rgbState.sat;
-      const nr = Math.max(0, Math.min(255, (lum + (r - lum) * s) * rgbState.r));
-      const ng = Math.max(0, Math.min(255, (lum + (g - lum) * s) * rgbState.g));
-      const nb = Math.max(0, Math.min(255, (lum + (b - lum) * s) * rgbState.b));
-      return new Array(nr, ng, nb);
+      return new Array(lutR[r], lutG[g], lutB[b]);
     }
 
-    rGainSlider.oninput = applyLiveRgbFilter;
-    gGainSlider.oninput = applyLiveRgbFilter;
-    bGainSlider.oninput = applyLiveRgbFilter;
-    satBoostSlider.oninput = applyLiveRgbFilter;
+    rGainSlider.oninput = rebuildColorLUT;
+    gGainSlider.oninput = rebuildColorLUT;
+    bGainSlider.oninput = rebuildColorLUT;
+    contrastSlider.oninput = rebuildColorLUT;
+
+    document.getElementById('nvgPresetBtn').onclick = () => {
+      rGainSlider.value = 0.0; gGainSlider.value = 2.2; bGainSlider.value = 0.0; contrastSlider.value = 1.6;
+      rebuildColorLUT();
+      statusEl.textContent = '[야간투시경 모드] 적·청 채널을 완전 차단(0.0x)하고 녹색 광원만 증폭합니다.';
+    };
+
+    document.getElementById('irRedPresetBtn').onclick = () => {
+      rGainSlider.value = 2.4; gGainSlider.value = 0.0; bGainSlider.value = 0.0; contrastSlider.value = 2.2;
+      rebuildColorLUT();
+      statusEl.textContent = '[IR 적색광원 강조] 녹·청 채널 차단(0.0x) + 암부 컷으로 적외선 점광원만 부각합니다.';
+    };
 
     document.getElementById('prismPresetBtn').onclick = () => {
-      rGainSlider.value = 1.4; gGainSlider.value = 0.6; bGainSlider.value = 1.6; satBoostSlider.value = 2.6;
-      applyLiveRgbFilter();
-      statusEl.textContent = '[프리즘 강조] 녹색 억제 + 적·청·채도 증폭으로 렌즈 색수차를 강조합니다.';
+      rGainSlider.value = 1.8; gGainSlider.value = 0.3; bGainSlider.value = 2.0; contrastSlider.value = 1.8;
+      rebuildColorLUT();
+      statusEl.textContent = '[프리즘 색수차] 녹색 억제 + 적·청 극대화 및 암부 컷으로 렌즈 반사 파동을 강조합니다.';
     };
 
     document.getElementById('resetRgbBtn').onclick = () => {
-      rGainSlider.value = 1.0; gGainSlider.value = 1.0; bGainSlider.value = 1.0; satBoostSlider.value = 1.0;
-      applyLiveRgbFilter();
-      statusEl.textContent = '화면 RGB 색감이 기본값(1.0x)으로 복원되었습니다.';
+      rGainSlider.value = 1.0; gGainSlider.value = 1.0; bGainSlider.value = 1.0; contrastSlider.value = 1.0;
+      rebuildColorLUT();
+      statusEl.textContent = '화면 광학 필터가 기본값(1.0x)으로 복원되었습니다.';
     };
+
     function extract32x32Patch(origX, origY) {
       const vw = video.videoWidth || 1280, vh = video.videoHeight || 720;
       const sx = Math.max(0, Math.min(vw - 32, Math.round(origX - 16)));
@@ -690,6 +689,7 @@
       } catch (e) { return ''; }
     }
 
+
     LensAI.trackAndFetchVisitors().then((count) => {
       if (typeof count === 'number') { currentVisitorCount = count; visitorCountText.textContent = count.toLocaleString('ko-KR'); }
     });
@@ -713,7 +713,7 @@
         statusEl.textContent = '[검토 모드] 썸네일 터치 확대 후 렌즈/오탐 승인을 진행하세요.';
       } else {
         tabRgbBtn.classList.add('selected'); rgbModeBox.style.display = 'block';
-        statusEl.textContent = '[RGB 색감] 슬라이더를 조절해 렌즈 프리즘 파동을 실시간 확인하세요.';
+        statusEl.textContent = '[광학 필터] 야간투시경/IR 강조 프리셋 또는 RGB 슬라이더를 실시간 적용하세요.';
       }
     }
 
@@ -749,6 +749,7 @@
         updateAiStatUI();
       }).catch(() => {});
     }, 200);
+
     function mapScreenToVideo(clientX, clientY) {
       const rect = canvas.getBoundingClientRect();
       const vw = video.videoWidth || 1280, vh = video.videoHeight || 720;
@@ -771,6 +772,7 @@
       peakPinScore = -1;
       statusEl.textContent = '위치 지정됨! 피크 반사 자동 추적 중... [+렌즈 샘플] 또는 [+오탐 샘플]을 누르세요.';
     });
+
 
     document.getElementById('addPosBtn').onclick = () => {
       if (!isAdminMode) return;
@@ -880,6 +882,8 @@
       await LensAI.resetAll(); updateAiStatUI(); adminModal.classList.remove('open');
       statusEl.textContent = 'AI 메모리가 초기 상태로 리셋되었습니다.';
     };
+
+
     function pad2(n) { return String(n).padStart(2, '0'); }
     function getFormattedNow() {
       const d = new Date();
@@ -1015,10 +1019,11 @@
         toggleBtn.textContent = '카메라 멈춤'; toggleBtn.classList.add('running');
         await new Promise(r => setTimeout(r, 200)); await applyLowExposure();
         if (torchSupported) startFlashController();
-        else { isConstantTorchMode = true; statusEl.textContent = '플래시 미지원 렌즈로 감지됨 (프리즘 색감 파동 + 야간 IR 모드 작동 중)'; }
+        else { isConstantTorchMode = true; statusEl.textContent = '플래시 미지원 렌즈로 감지됨 (광학 필터 + 야간 IR 모드 작동 중)'; }
         animFrameId = requestAnimationFrame(processFrame);
       } catch (err) { statusEl.textContent = '카메라 접근 실패: HTTPS 및 권한을 확인하세요.'; }
     }
+
 
     function stopCamera() {
       if (isRecording) stopRecording();
@@ -1029,6 +1034,7 @@
       if (stream) { stream.getTracks().forEach(t => t.stop()); stream = null; }
       video.srcObject = null; torchOn = false; offBaseline = null; offRgbBuf = null; temporalAvg = null;
       currGray = null; lastTargets = new Array(); latestCandidateItems = new Array(); trackHistory = new Array(); manualPin = null; peakPinPatch = null;
+      renderCtx.clearRect(0, 0, renderCanvas.width, renderCanvas.height);
       ctx.clearRect(0, 0, canvas.width, canvas.height);
       toggleBtn.textContent = '카메라 시작'; toggleBtn.classList.remove('running');
       statusEl.textContent = '카메라가 정지되었습니다.';
@@ -1241,7 +1247,6 @@
       );
     }
 
-    // 중심 코어와 2px 테두리 링의 색비율 분산(프리즘 색감 파동) 계산
     function computeSpatialPrismShift(data, sw, x, y) {
       const c4 = (y * sw + x) * 4;
       const cAdj = applyRgbToPixel(data[c4], data[c4 + 1], data[c4 + 2]);
@@ -1270,7 +1275,6 @@
       const vw = video.videoWidth, vh = video.videoHeight;
       if (canvas.width !== vw || canvas.height !== vh) { canvas.width = vw; canvas.height = vh; }
 
-      // 관리자가 터치 지정한 위치의 최근 1.5초간 최고 반사(피크) 프레임 자동 홀드
       if (isAdminMode && adminSubMode === 'train' && manualPin && (now - manualPin.time < 1500)) {
         const curPatch = extract32x32Patch(manualPin.x, manualPin.y);
         const cIdx = (15 * 32 + 15) * 3;
@@ -1288,9 +1292,33 @@
       }
 
       offCtx.drawImage(video, 0, 0, sw, sh);
-      const data = offCtx.getImageData(0, 0, sw, sh).data, pixelCount = sw * sh;
+      const imgData = offCtx.getImageData(0, 0, sw, sh);
+      const data = imgData.data, pixelCount = sw * sh;
       if (!currGray || currGray.length !== pixelCount) currGray = new Uint8Array(pixelCount);
-      for (let i = 0, j = 0; j < pixelCount; i += 4, j++) currGray[j] = (data[i] + data[i + 1] + data[i + 2]) / 3;
+
+      for (let i = 0, j = 0; j < pixelCount; i += 4, j++) {
+        currGray[j] = (data[i] + data[i + 1] + data[i + 2]) / 3;
+      }
+
+      // 실시간 Canvas 픽셀 필터 렌더링 (iOS/Android 100% 하드웨어 호환 및 녹화 동시 반영)
+      if (rgbState.isCustom) {
+        if (renderCanvas.width !== sw || renderCanvas.height !== sh) {
+          renderCanvas.width = sw; renderCanvas.height = sh;
+        }
+        renderCanvas.style.display = 'block';
+        const filteredImg = renderCtx.createImageData(sw, sh);
+        const fData = filteredImg.data;
+        for (let i = 0; i < data.length; i += 4) {
+          fData[i] = lutR[data[i]];
+          fData[i + 1] = lutG[data[i + 1]];
+          fData[i + 2] = lutB[data[i + 2]];
+          fData[i + 3] = 255;
+        }
+        renderCtx.putImageData(filteredImg, 0, 0);
+      } else {
+        renderCanvas.style.display = 'none';
+      }
+
       if (!temporalAvg || temporalAvg.length !== pixelCount) { temporalAvg = new Uint8Array(pixelCount); temporalAvg.set(currGray); }
 
       const fullGuide = getGuideRect(vw, vh), elapsed = now - torchChangeTime;
@@ -1298,7 +1326,6 @@
         if (!offBaseline || offBaseline.length !== pixelCount) offBaseline = new Uint8Array(pixelCount);
         offBaseline.set(currGray);
       }
-
       const startX = Math.max(8, Math.floor(fullGuide.bx * scale)), endX = Math.min(sw - 8, Math.floor((fullGuide.bx + fullGuide.boxW) * scale));
       const startY = Math.max(8, Math.floor(fullGuide.by * scale)), endY = Math.min(sh - 8, Math.floor((fullGuide.by + fullGuide.boxH) * scale));
       const canDetect = isConstantTorchMode || (torchOn && elapsed > 30) || !torchSupported;
@@ -1369,7 +1396,6 @@
 
           if (collectedItems.length > 0) latestCandidateItems = collectedItems;
 
-          // 다중 프레임 연속 추적: 최소 2프레임 이상 같은 위치(28px 이내)에서 포착되어야 정식 타겟 및 검토함 전송
           const nextHistory = new Array();
           const confirmedTargets = new Array();
           for (const cand of aiCandidates) {
@@ -1403,7 +1429,9 @@
 
       if (isRecording) {
         if (recCanvas.width !== vw || recCanvas.height !== vh) { recCanvas.width = vw; recCanvas.height = vh; }
-        recCtx.drawImage(video, 0, 0, vw, vh); recCtx.drawImage(canvas, 0, 0, vw, vh);
+        if (rgbState.isCustom) recCtx.drawImage(renderCanvas, 0, 0, vw, vh);
+        else recCtx.drawImage(video, 0, 0, vw, vh);
+        recCtx.drawImage(canvas, 0, 0, vw, vh);
         drawRecordedMenuUI(vw, vh);
       }
     }
