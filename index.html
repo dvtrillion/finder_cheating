@@ -3,7 +3,7 @@
 <head>
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no, viewport-fit=cover" />
-  <title>AI 불법 초소형 카메라 검출기 v.1.2.6</title>
+  <title>AI 불법 초소형 카메라 검출기 v.1.2.7</title>
   <style>
     * { box-sizing: border-box; -webkit-tap-highlight-color: transparent; }
     body { margin: 0; background: #000; color: #fff; font-family: -apple-system, BlinkMacSystemFont, sans-serif; overflow: hidden; width: 100vw; height: 100dvh; }
@@ -13,37 +13,49 @@
     #overlay { z-index: 2; touch-action: manipulation; }
     #leftTopStack {
       position: absolute; top: max(12px, env(safe-area-inset-top)); left: 12px;
-      display: flex; flex-direction: column; align-items: flex-start; gap: 6px;
+      display: flex; flex-direction: column; align-items: flex-start; gap: 5px;
       z-index: 15; pointer-events: none;
     }
     #versionBadge {
       background: rgba(15, 15, 18, 0.82); backdrop-filter: blur(6px); -webkit-backdrop-filter: blur(6px);
       color: #34c759; font-variant-numeric: tabular-nums; font-size: 12px; font-weight: 800;
-      padding: 6px 10px; border-radius: 999px; border: 1px solid rgba(52, 199, 89, 0.45); white-space: nowrap;
+      padding: 5px 10px; border-radius: 999px; border: 1px solid rgba(52, 199, 89, 0.45); white-space: nowrap;
     }
     #visitorBadge {
       background: rgba(15, 15, 18, 0.72); backdrop-filter: blur(6px); -webkit-backdrop-filter: blur(6px);
-      color: #a1a1aa; font-variant-numeric: tabular-nums; font-size: 11.5px; font-weight: 700;
-      padding: 5px 10px; border-radius: 999px; border: 1px solid rgba(255, 255, 255, 0.14);
+      color: #a1a1aa; font-variant-numeric: tabular-nums; font-size: 11px; font-weight: 700;
+      padding: 4px 9px; border-radius: 999px; border: 1px solid rgba(255, 255, 255, 0.14);
       display: inline-flex; align-items: center; gap: 5px; white-space: nowrap;
     }
-    #visitorBadge svg { width: 14px; height: 14px; color: #9ca3af; flex-shrink: 0; }
+    #visitorBadge svg { width: 13px; height: 13px; color: #9ca3af; flex-shrink: 0; }
+    #luxBadge {
+      background: rgba(15, 15, 18, 0.82); backdrop-filter: blur(6px); -webkit-backdrop-filter: blur(6px);
+      color: #fde047; font-variant-numeric: tabular-nums; font-size: 11px; font-weight: 800;
+      padding: 4px 9px; border-radius: 999px; border: 1px solid rgba(250, 204, 21, 0.4);
+      white-space: nowrap;
+    }
     #centerTopStack {
       position: absolute; top: max(12px, env(safe-area-inset-top)); left: 50%; transform: translateX(-50%);
-      display: flex; flex-direction: column; align-items: center; gap: 6px;
+      display: flex; flex-direction: column; align-items: center; gap: 5px;
       z-index: 12; pointer-events: none;
     }
     #clockOverlay {
       background: rgba(15, 15, 18, 0.82); backdrop-filter: blur(6px); -webkit-backdrop-filter: blur(6px);
-      color: #f4f4f5; font-variant-numeric: tabular-nums; font-size: 13px; font-weight: 700;
-      padding: 6px 12px; border-radius: 999px; border: 1px solid rgba(255, 255, 255, 0.16); white-space: nowrap;
+      color: #f4f4f5; font-variant-numeric: tabular-nums; font-size: 12.5px; font-weight: 700;
+      padding: 5px 11px; border-radius: 999px; border: 1px solid rgba(255, 255, 255, 0.16); white-space: nowrap;
     }
     #aiLearningBadge {
       background: rgba(12, 26, 18, 0.82); backdrop-filter: blur(6px); -webkit-backdrop-filter: blur(6px);
-      color: #4ade80; font-size: 11.5px; font-weight: 800;
-      padding: 4px 11px; border-radius: 999px; border: 1px solid rgba(74, 222, 128, 0.45);
-      display: inline-flex; align-items: center; gap: 6px; white-space: nowrap;
+      color: #4ade80; font-size: 11px; font-weight: 800;
+      padding: 4px 10px; border-radius: 999px; border: 1px solid rgba(74, 222, 128, 0.45);
+      display: inline-flex; align-items: center; gap: 5px; white-space: nowrap;
       animation: aiGlowPulse 1.8s infinite ease-in-out;
+    }
+    #rgbHudBadge {
+      background: rgba(15, 15, 18, 0.78); backdrop-filter: blur(6px); -webkit-backdrop-filter: blur(6px);
+      color: #93c5fd; font-variant-numeric: tabular-nums; font-size: 10.5px; font-weight: 700;
+      padding: 3px 9px; border-radius: 999px; border: 1px solid rgba(147, 197, 253, 0.32);
+      white-space: nowrap;
     }
     .ai-dot { width: 7px; height: 7px; border-radius: 50%; background: #22c55e; box-shadow: 0 0 8px #22c55e; }
     @keyframes aiGlowPulse {
@@ -90,18 +102,33 @@
     #drawerHandle { width: 100%; padding: 7px 0 9px; cursor: ns-resize; touch-action: none; display: flex; justify-content: center; align-items: center; }
     .handle-bar { width: 44px; height: 5px; border-radius: 999px; background: rgba(255, 255, 255, 0.45); }
     .btn-group { display: flex; gap: 8px; }
-    .btn-group button { color: #fff; border: none; padding: 13px 10px; min-height: 48px; border-radius: 12px; font-size: 14.5px; font-weight: 700; flex: 1; cursor: pointer; }
+    .btn-group button { color: #fff; border: none; padding: 12px 10px; min-height: 46px; border-radius: 12px; font-size: 14px; font-weight: 700; flex: 1; cursor: pointer; }
     #toggleBtn { background: #34c759; }
     #toggleBtn.running { background: #ff3b30; }
     #flashModeBtn { background: #ff9500; }
     #flashModeBtn.ramp { background: #af52de; }
     #flashModeBtn.off { background: #2563eb; }
-    #collapsibleArea { overflow: hidden; max-height: 520px; opacity: 1; margin-top: 10px; transition: max-height 0.28s ease, opacity 0.22s ease; }
+    .quick-filter-bar { display: flex; gap: 3px; margin-top: 8px; }
+    .quick-filter-bar button {
+      flex: 1; border: 1px solid rgba(255, 255, 255, 0.16); border-radius: 8px;
+      padding: 7px 1px; font-size: 10.5px; font-weight: 800; color: #d4d4d8;
+      background: rgba(39, 39, 42, 0.85); cursor: pointer; white-space: nowrap;
+    }
+    .quick-filter-bar button.active {
+      color: #fff; border-color: #fde047; box-shadow: 0 0 8px rgba(250, 204, 21, 0.35);
+    }
+    #qfAuto.active { background: #0284c7; }
+    #qfNormal.active { background: #52525b; }
+    #qfNvg.active { background: #15803d; }
+    #qfIr.active { background: #b91c1c; }
+    #qfRgSweep.active { background: linear-gradient(90deg, #dc2626 0%, #16a34a 100%); }
+    #qfPrism.active { background: #7e22ce; }
+    #collapsibleArea { overflow: hidden; max-height: 540px; opacity: 1; margin-top: 8px; transition: max-height 0.28s ease, opacity 0.22s ease; }
     #ui.collapsed #collapsibleArea { max-height: 0; opacity: 0; margin-top: 0; pointer-events: none; }
-    .row { display: flex; justify-content: space-between; align-items: center; font-size: 13px; margin-top: 8px; gap: 8px; }
-    input[type="range"] { width: 46%; height: 24px; accent-color: #34c759; }
+    .row { display: flex; justify-content: space-between; align-items: center; font-size: 12.5px; margin-top: 7px; gap: 8px; }
+    input[type="range"] { width: 46%; height: 22px; accent-color: #34c759; }
     #adminPanel {
-      display: none; margin-top: 10px; padding: 9px; border-radius: 12px;
+      display: none; margin-top: 9px; padding: 9px; border-radius: 12px;
       background: rgba(2, 132, 199, 0.14); border: 1px solid rgba(56, 189, 248, 0.35);
     }
     #adminPanel.visible { display: block; }
@@ -111,26 +138,21 @@
       padding: 7px 4px; font-size: 11.5px; font-weight: 800; background: rgba(24, 24, 28, 0.8); color: #a1a1aa; cursor: pointer;
     }
     .admin-tabs button.selected { background: #0284c7; color: #fff; border-color: #7dd3fc; }
-    .admin-stat { font-size: 11.5px; color: #7dd3fc; margin-bottom: 7px; font-weight: 700; }
+    .admin-stat { font-size: 11px; color: #7dd3fc; margin-bottom: 7px; font-weight: 700; }
     .ai-btns { display: flex; gap: 6px; }
     .ai-btns button { flex: 1; border: none; border-radius: 8px; padding: 9px 4px; font-size: 12px; font-weight: 700; color: #fff; cursor: pointer; }
     #addPosBtn { background: #0284c7; }
     #addNegBtn { background: #4b5563; }
     #trainAiBtn { background: #16a34a; }
     #openReviewBtn { background: #7c3aed; width: 100%; border: none; border-radius: 8px; padding: 10px; font-size: 13px; font-weight: 700; color: #fff; cursor: pointer; }
-    .rgb-grid { display: flex; flex-direction: column; gap: 5px; text-align: left; }
+    .rgb-grid { display: flex; flex-direction: column; gap: 4px; text-align: left; }
     .rgb-row { display: flex; justify-content: space-between; align-items: center; font-size: 11.5px; font-weight: 700; }
     .rgb-row input[type="range"] { width: 52%; height: 20px; }
     #rGainSlider { accent-color: #ef4444; }
     #gGainSlider { accent-color: #22c55e; }
     #bGainSlider { accent-color: #3b82f6; }
     #contrastSlider { accent-color: #eab308; }
-    .rgb-presets { display: grid; grid-template-columns: 1fr 1fr; gap: 5px; margin-top: 7px; }
-    .rgb-presets button { border: none; border-radius: 7px; padding: 7px 4px; font-size: 11px; font-weight: 800; color: #fff; cursor: pointer; background: #3f3f46; }
-    #nvgPresetBtn { background: #15803d; }
-    #irRedPresetBtn { background: #b91c1c; }
-    #prismPresetBtn { background: #7e22ce; }
-    #status { font-size: 12.5px; line-height: 1.35; color: #ffd60a; margin-top: 10px; padding-top: 8px; border-top: 1px solid rgba(255, 255, 255, 0.12); }
+    #status { font-size: 12px; line-height: 1.35; color: #ffd60a; margin-top: 9px; padding-top: 7px; border-top: 1px solid rgba(255, 255, 255, 0.12); }
     #adminModal {
       position: fixed; inset: 0; background: rgba(0, 0, 0, 0.82); backdrop-filter: blur(8px);
       z-index: 30; display: none; align-items: center; justify-content: center; padding: 14px;
@@ -179,7 +201,7 @@
       width: 220px; height: 220px; border-radius: 12px; border: 2px solid #38bdf8;
       object-fit: cover; image-rendering: pixelated; background: #000; margin: 10px auto; display: block;
     }
-    #zoomMeta { font-size: 12px; color: #e4e4e7; line-height: 1.5; margin-bottom: 12px; }
+    #zoomMeta { font-size: 12px; color: #e4e4e7; line-height: 1.55; margin-bottom: 12px; }
     #closeZoomBtn { background: #3f3f46; border: none; color: #fff; border-radius: 10px; padding: 10px 24px; font-size: 14px; font-weight: 800; cursor: pointer; width: 100%; }
   </style>
 </head>
@@ -190,7 +212,7 @@
     <canvas id="overlay"></canvas>
 
     <div id="leftTopStack">
-      <div id="versionBadge">v.1.2.6</div>
+      <div id="versionBadge">v.1.2.7</div>
       <div id="visitorBadge" title="누적 방문자 수">
         <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round">
           <path d="M1 12s4-7 11-7 11 7 11 7-4 7-11 7-11-7-11-7z"/>
@@ -198,6 +220,7 @@
         </svg>
         <span id="visitorCountText">0</span>
       </div>
+      <div id="luxBadge">조도: 측정중</div>
     </div>
 
     <div id="centerTopStack">
@@ -206,6 +229,7 @@
         <span class="ai-dot"></span>
         <span>프리즘 AI 가동중</span>
       </div>
+      <div id="rgbHudBadge">RGB: 1.0 / 1.0 / 1.0 | C:1.0</div>
     </div>
 
     <button id="adminEntryBtn" type="button">관리자 모드</button>
@@ -221,6 +245,14 @@
       <div class="btn-group">
         <button id="toggleBtn" type="button">카메라 시작</button>
         <button id="flashModeBtn" class="ramp" type="button">플래시: 점진 펄스</button>
+      </div>
+      <div class="quick-filter-bar">
+        <button id="qfAuto" type="button">AI 자동</button>
+        <button id="qfNormal" class="active" type="button">기본</button>
+        <button id="qfNvg" type="button">야간투시</button>
+        <button id="qfIr" type="button">IR 강조</button>
+        <button id="qfRgSweep" type="button">R↔G 스윕</button>
+        <button id="qfPrism" type="button">프리즘</button>
       </div>
       <div id="collapsibleArea">
         <div class="row">
@@ -239,10 +271,10 @@
           <div class="admin-tabs">
             <button id="tabTrainBtn" class="selected" type="button">학습 모드</button>
             <button id="tabReviewBtn" type="button">검토 모드</button>
-            <button id="tabRgbBtn" type="button">광학 필터</button>
+            <button id="tabRgbBtn" type="button">RGB 미세조정</button>
           </div>
           <div id="trainModeBox">
-            <div class="admin-stat" id="aiSampleStat">AI 메모리: 렌즈 0 / 오탐 0 | 대기함: 0</div>
+            <div class="admin-stat" id="aiSampleStat">AI 메모리: 렌즈 0 / 오탐 0 | 조도학습: 0건</div>
             <div class="ai-btns">
               <button id="addPosBtn" type="button">+렌즈 샘플</button>
               <button id="addNegBtn" type="button">+오탐 샘플</button>
@@ -271,12 +303,6 @@
                 <span style="color:#fde047;">광원 대비(암부컷): <b id="contrastVal">1.0x</b></span>
                 <input type="range" id="contrastSlider" min="1.0" max="4.0" step="0.2" value="1.0" />
               </div>
-            </div>
-            <div class="rgb-presets">
-              <button id="nvgPresetBtn" type="button">야간투시경(녹색단독)</button>
-              <button id="irRedPresetBtn" type="button">IR 적색광원 강조</button>
-              <button id="prismPresetBtn" type="button">프리즘 색수차</button>
-              <button id="resetRgbBtn" type="button">기본 색감 복원</button>
             </div>
           </div>
         </div>
@@ -311,17 +337,18 @@
   </div>
 
   <script>
-    const APP_VERSION = 'v.1.2.6';
+    const APP_VERSION = 'v.1.2.7';
     const FIREBASE_DB_URL = 'https://ai-cheating-detect-default-rtdb.firebaseio.com/';
     const ADMIN_PASSCODE = '0000';
     const isIOS = /iPad|iPhone|iPod/.test(navigator.userAgent) || (navigator.platform === 'MacIntel' && navigator.maxTouchPoints > 1);
 
     const LensAI = (() => {
-      const STORAGE_KEY = 'lens_pinpoint_memory_v3';
+      const STORAGE_KEY = 'lens_pinpoint_memory_v4';
       let posPrototypes = new Array();
       let negPrototypes = new Array();
       let posRawPatches = new Array();
       let negRawPatches = new Array();
+      let luxRgbMemory = new Array(); // { lux, r, g, b, contrast, flashMode }
       let pendingItems = new Array();
 
       function extractCompactFeature(patch32, dx = 0, dy = 0) {
@@ -393,7 +420,6 @@
           for (const s of shifts) negPrototypes.push(extractCompactFeature(p, s[0], s[1]));
         }
       }
-
       function predictPatch(patchFloat32, meta = {}) {
         const f = extractCompactFeature(patchFloat32, 0, 0);
         const coreContrast = f[3], outerContrast = f[4], prismDist = f[5], maxDisp = f[6];
@@ -426,6 +452,33 @@
         return Math.max(0.01, Math.min(0.99, baseScore + adjustment));
       }
 
+      // 현재 조도(0~255)와 플래시 모드에 가장 적합한 RGB·암부컷 가중 평균 예측
+      function recommendRgbForLux(currentLux, mode) {
+        if (luxRgbMemory.length === 0) {
+          if (mode === 'off' || currentLux < 35) return { r: 2.3, g: 0.0, b: 0.0, contrast: 2.0, learned: false };
+          if (currentLux < 85) return { r: 1.8, g: 0.4, b: 1.9, contrast: 1.6, learned: false };
+          return { r: 1.5, g: 0.5, b: 1.7, contrast: 1.4, learned: false };
+        }
+        let wSum = 0, rAcc = 0, gAcc = 0, bAcc = 0, cAcc = 0;
+        for (const item of luxRgbMemory) {
+          const luxDist = Math.abs((item.lux || 50) - currentLux);
+          const modeBonus = (item.flashMode === mode) ? 1.5 : 0.7;
+          const weight = modeBonus / (1 + Math.pow(luxDist / 22, 2));
+          wSum += weight;
+          rAcc += (item.r ?? 1.0) * weight;
+          gAcc += (item.g ?? 1.0) * weight;
+          bAcc += (item.b ?? 1.0) * weight;
+          cAcc += (item.contrast ?? 1.0) * weight;
+        }
+        return {
+          r: Number((rAcc / wSum).toFixed(1)),
+          g: Number((gAcc / wSum).toFixed(1)),
+          b: Number((bAcc / wSum).toFixed(1)),
+          contrast: Number((cAcc / wSum).toFixed(1)),
+          learned: true
+        };
+      }
+
       async function trainWithUserSamples() {
         rebuildPrototypes();
         saveLocal();
@@ -436,7 +489,8 @@
         try {
           const cPos = posRawPatches.slice(-30).map(s => Array.from(s).map(v => Number(v.toFixed(2))));
           const cNeg = negRawPatches.slice(-30).map(s => Array.from(s).map(v => Number(v.toFixed(2))));
-          localStorage.setItem(STORAGE_KEY, JSON.stringify({ pos: cPos, neg: cNeg }));
+          const cLux = luxRgbMemory.slice(-60);
+          localStorage.setItem(STORAGE_KEY, JSON.stringify({ pos: cPos, neg: cNeg, luxRgb: cLux }));
         } catch (e) {}
       }
 
@@ -447,6 +501,7 @@
           const p = JSON.parse(raw);
           if (Array.isArray(p.pos)) posRawPatches = p.pos.map(a => new Float32Array(a));
           if (Array.isArray(p.neg)) negRawPatches = p.neg.map(a => new Float32Array(a));
+          if (Array.isArray(p.luxRgb)) luxRgbMemory = p.luxRgb;
           rebuildPrototypes();
         } catch (e) {}
       }
@@ -485,14 +540,14 @@
         try {
           const cPos = posRawPatches.slice(-30).map(s => Array.from(s).map(v => Number(v.toFixed(2))));
           const cNeg = negRawPatches.slice(-30).map(s => Array.from(s).map(v => Number(v.toFixed(2))));
+          const cLux = luxRgbMemory.slice(-60);
           const res = await fetch(cleanUrl + '/cnn_dataset.json', {
             method: 'PUT', headers: { 'Content-Type': 'application/json' },
-            body: JSON.stringify({ pos: cPos, neg: cNeg, updatedAt: Date.now() })
+            body: JSON.stringify({ pos: cPos, neg: cNeg, luxRgb: cLux, updatedAt: Date.now() })
           });
           return res.ok;
         } catch (e) { return false; }
       }
-
       async function loadFromCloudAndInit() {
         loadLocal();
         const cleanUrl = FIREBASE_DB_URL.replace(/\/$/, '');
@@ -502,6 +557,7 @@
             const p = await res.json();
             if (p && Array.isArray(p.pos)) posRawPatches = p.pos.map(a => new Float32Array(a));
             if (p && Array.isArray(p.neg)) negRawPatches = p.neg.map(a => new Float32Array(a));
+            if (p && Array.isArray(p.luxRgb)) luxRgbMemory = p.luxRgb;
             rebuildPrototypes();
             saveLocal();
           }
@@ -536,9 +592,19 @@
         } catch (e) {}
       }
 
-      function addSample(patchFloat32, isPositive) {
-        if (isPositive) posRawPatches.push(new Float32Array(patchFloat32));
-        else negRawPatches.push(new Float32Array(patchFloat32));
+      function addSample(patchFloat32, isPositive, meta = null) {
+        if (isPositive) {
+          posRawPatches.push(new Float32Array(patchFloat32));
+          if (meta && typeof meta.lux === 'number' && meta.rgb) {
+            luxRgbMemory.push({
+              lux: meta.lux,
+              r: meta.rgb.r, g: meta.rgb.g, b: meta.rgb.b, contrast: meta.rgb.contrast,
+              flashMode: meta.flashMode || 'ramp'
+            });
+          }
+        } else {
+          negRawPatches.push(new Float32Array(patchFloat32));
+        }
         rebuildPrototypes();
         saveLocal();
       }
@@ -546,14 +612,15 @@
       async function resetAll() {
         posRawPatches = new Array(); negRawPatches = new Array();
         posPrototypes = new Array(); negPrototypes = new Array();
+        luxRgbMemory = new Array();
         localStorage.removeItem(STORAGE_KEY);
         await publishSamplesToCloud();
       }
 
       return {
-        loadFromCloudAndInit, predictPatch, trainWithUserSamples, trackAndFetchVisitors,
+        loadFromCloudAndInit, predictPatch, recommendRgbForLux, trainWithUserSamples, trackAndFetchVisitors,
         submitToPendingQueue, publishSamplesToCloud, fetchPendingQueue, removePendingItem, addSample, resetAll,
-        getCounts: () => ({ pos: posRawPatches.length, neg: negRawPatches.length, pending: pendingItems.length }),
+        getCounts: () => ({ pos: posRawPatches.length, neg: negRawPatches.length, luxCount: luxRgbMemory.length, pending: pendingItems.length }),
         getPendingList: () => pendingItems
       };
     })();
@@ -572,6 +639,7 @@
     const bGainSlider = document.getElementById('bGainSlider'), contrastSlider = document.getElementById('contrastSlider');
     const rGainVal = document.getElementById('rGainVal'), gGainVal = document.getElementById('gGainVal');
     const bGainVal = document.getElementById('bGainVal'), contrastVal = document.getElementById('contrastVal');
+    const luxBadge = document.getElementById('luxBadge'), rgbHudBadge = document.getElementById('rgbHudBadge');
 
     const visitorCountText = document.getElementById('visitorCountText');
     const adminEntryBtn = document.getElementById('adminEntryBtn'), adminPanel = document.getElementById('adminPanel');
@@ -589,6 +657,8 @@
     const zoomModal = document.getElementById('zoomModal'), zoomImg = document.getElementById('zoomImg'), zoomMeta = document.getElementById('zoomMeta');
 
     let rgbState = { r: 1.0, g: 1.0, b: 1.0, contrast: 1.0, isCustom: false };
+    let filterMode = 'normal'; // 'auto' | 'normal' | 'nvg' | 'ir' | 'rgsweep' | 'prism' | 'manual'
+    let currentLux = 50, lastAutoLuxUpdate = 0, lastSweepUpdate = 0;
     let lutR = new Uint8ClampedArray(256), lutG = new Uint8ClampedArray(256), lutB = new Uint8ClampedArray(256);
     let currentVisitorCount = 0;
     let isAdminMode = localStorage.getItem('lens_ai_is_admin') === 'true', adminSubMode = 'train';
@@ -598,7 +668,19 @@
     let strobeTimer = null, animFrameId = null, offBaseline = null, offRgbBuf = null, temporalAvg = null, currGray = null;
     let lastTargets = new Array(), latestCandidateItems = new Array(), trackHistory = new Array();
     let lastDetectTime = 0, lastProcessTime = 0, lastAutoSubmitTime = 0;
-    let pulseStep = 0, touchStartY = 0, isConstantTorchMode = false, manualPin = null, peakPinPatch = null, peakPinScore = -1;
+    let pulseStep = 0, touchStartY = 0, isConstantTorchMode = false, manualPin = null, peakPinPatch = null, peakPinScore = -1, peakPinMeta = null;
+    function getLuxCategory(lux) {
+      if (lux <= 25) return '암흑';
+      if (lux <= 65) return '저조도';
+      if (lux <= 120) return '실내';
+      if (lux <= 180) return '밝음';
+      return '고조도';
+    }
+
+    function updateLuxHUD(lux) {
+      currentLux = Math.round(lux);
+      luxBadge.textContent = '조도: ' + currentLux + ' (' + getLuxCategory(currentLux) + ')';
+    }
 
     function rebuildColorLUT() {
       rgbState.r = Number(rGainSlider.value);
@@ -610,6 +692,8 @@
       gGainVal.textContent = rgbState.g === 0 ? 'OFF (0.0x)' : rgbState.g.toFixed(1) + 'x';
       bGainVal.textContent = rgbState.b === 0 ? 'OFF (0.0x)' : rgbState.b.toFixed(1) + 'x';
       contrastVal.textContent = rgbState.contrast.toFixed(1) + 'x';
+
+      rgbHudBadge.textContent = 'RGB: ' + rgbState.r.toFixed(1) + ' / ' + rgbState.g.toFixed(1) + ' / ' + rgbState.b.toFixed(1) + ' | C:' + rgbState.contrast.toFixed(1);
 
       rgbState.isCustom = (rgbState.r !== 1.0 || rgbState.g !== 1.0 || rgbState.b !== 1.0 || rgbState.contrast !== 1.0);
       const cutThreshold = (rgbState.contrast - 1.0) * 28;
@@ -627,34 +711,98 @@
       return new Array(lutR[r], lutG[g], lutB[b]);
     }
 
-    rGainSlider.oninput = rebuildColorLUT;
-    gGainSlider.oninput = rebuildColorLUT;
-    bGainSlider.oninput = rebuildColorLUT;
-    contrastSlider.oninput = rebuildColorLUT;
+    function setActiveQuickButton(btnId) {
+      const ids = new Array('qfAuto', 'qfNormal', 'qfNvg', 'qfIr', 'qfRgSweep', 'qfPrism');
+      for (const id of ids) {
+        const el = document.getElementById(id);
+        if (el) el.classList.remove('active');
+      }
+      if (btnId) {
+        const target = document.getElementById(btnId);
+        if (target) target.classList.add('active');
+      }
+    }
 
-    document.getElementById('nvgPresetBtn').onclick = () => {
-      rGainSlider.value = 0.0; gGainSlider.value = 2.2; bGainSlider.value = 0.0; contrastSlider.value = 1.6;
+    function applyFilterPresetValues(r, g, b, c) {
+      rGainSlider.value = r;
+      gGainSlider.value = g;
+      bGainSlider.value = b;
+      contrastSlider.value = c;
       rebuildColorLUT();
-      statusEl.textContent = '[야간투시경 모드] 적·청 채널을 완전 차단(0.0x)하고 녹색 광원만 증폭합니다.';
+    }
+
+    function updateRgSweep(now) {
+      if (filterMode !== 'rgsweep') return;
+      if (now - lastSweepUpdate < 55) return;
+      lastSweepUpdate = now;
+      // 3.5초(3500ms) 동안 R Max(2.5) <-> G Max(2.5) 교차 왕복 (완전 변동 편도 3.5초 = 왕복 7초)
+      const phase = (Math.sin((now / 3500) * Math.PI) + 1) * 0.5; // 0.0 -> 1.0 (3.5초 소요)
+      const rVal = Number((2.5 * (1 - phase)).toFixed(1));
+      const gVal = Number((2.5 * phase).toFixed(1));
+      applyFilterPresetValues(rVal, gVal, 0.0, 1.8);
+    }
+
+    function applyAutoLuxPreset(force = false) {
+      if (filterMode !== 'auto') return;
+      const now = performance.now();
+      if (!force && now - lastAutoLuxUpdate < 1200) return;
+      lastAutoLuxUpdate = now;
+      const rec = LensAI.recommendRgbForLux(currentLux, flashMode);
+      applyFilterPresetValues(rec.r, rec.g, rec.b, rec.contrast);
+    }
+
+    document.getElementById('qfAuto').onclick = () => {
+      filterMode = 'auto';
+      setActiveQuickButton('qfAuto');
+      applyAutoLuxPreset(true);
+      statusEl.textContent = '[AI 자동 조도 필터] 현재 조도(' + currentLux + ')에 맞춰 최적 RGB 값을 자동 적용합니다.';
     };
 
-    document.getElementById('irRedPresetBtn').onclick = () => {
-      rGainSlider.value = 2.4; gGainSlider.value = 0.0; bGainSlider.value = 0.0; contrastSlider.value = 2.2;
-      rebuildColorLUT();
-      statusEl.textContent = '[IR 적색광원 강조] 녹·청 채널 차단(0.0x) + 암부 컷으로 적외선 점광원만 부각합니다.';
+    document.getElementById('qfNormal').onclick = () => {
+      filterMode = 'normal';
+      setActiveQuickButton('qfNormal');
+      applyFilterPresetValues(1.0, 1.0, 1.0, 1.0);
+      statusEl.textContent = '[기본 색감] 필터 없이 원본 화면과 AI 광학 검출을 실행합니다.';
     };
 
-    document.getElementById('prismPresetBtn').onclick = () => {
-      rGainSlider.value = 1.8; gGainSlider.value = 0.3; bGainSlider.value = 2.0; contrastSlider.value = 1.8;
-      rebuildColorLUT();
-      statusEl.textContent = '[프리즘 색수차] 녹색 억제 + 적·청 극대화 및 암부 컷으로 렌즈 반사 파동을 강조합니다.';
+    document.getElementById('qfNvg').onclick = () => {
+      filterMode = 'nvg';
+      setActiveQuickButton('qfNvg');
+      applyFilterPresetValues(0.0, 2.2, 0.0, 1.6);
+      statusEl.textContent = '[야간투시 모드] 적·청 채널 차단(0.0x) + 녹색 광원 증폭이 적용되었습니다.';
     };
 
-    document.getElementById('resetRgbBtn').onclick = () => {
-      rGainSlider.value = 1.0; gGainSlider.value = 1.0; bGainSlider.value = 1.0; contrastSlider.value = 1.0;
-      rebuildColorLUT();
-      statusEl.textContent = '화면 광학 필터가 기본값(1.0x)으로 복원되었습니다.';
+    document.getElementById('qfIr').onclick = () => {
+      filterMode = 'ir';
+      setActiveQuickButton('qfIr');
+      applyFilterPresetValues(2.4, 0.0, 0.0, 2.2);
+      statusEl.textContent = '[IR 강조 모드] 녹·청 채널 차단(0.0x) + 암부 컷으로 적외선 광원을 강조합니다.';
     };
+
+    document.getElementById('qfRgSweep').onclick = () => {
+      filterMode = 'rgsweep';
+      setActiveQuickButton('qfRgSweep');
+      lastSweepUpdate = 0;
+      updateRgSweep(performance.now());
+      statusEl.textContent = '[R↔G 자동 스윕] 블루(B) 차단 후 3.5초 주기로 적색↔녹색 최대 출력을 교차 스캔합니다.';
+    };
+
+    document.getElementById('qfPrism').onclick = () => {
+      filterMode = 'prism';
+      setActiveQuickButton('qfPrism');
+      applyFilterPresetValues(1.8, 0.3, 2.0, 1.8);
+      statusEl.textContent = '[프리즘 색수차] 적·청 파장을 극대화하여 렌즈 코팅 반사를 강조합니다.';
+    };
+
+    const onManualRgbSlide = () => {
+      filterMode = 'manual';
+      setActiveQuickButton(null);
+      rebuildColorLUT();
+    };
+    rGainSlider.oninput = onManualRgbSlide;
+    gGainSlider.oninput = onManualRgbSlide;
+    bGainSlider.oninput = onManualRgbSlide;
+    contrastSlider.oninput = onManualRgbSlide;
 
     function extract32x32Patch(origX, origY) {
       const vw = video.videoWidth || 1280, vh = video.videoHeight || 720;
@@ -670,7 +818,7 @@
       return out;
     }
 
-    function captureTargetThumbnail(origX, origY) {
+    function captureTargetThumbnail(origX, origY, meta = {}) {
       try {
         const vw = video.videoWidth || 1280, vh = video.videoHeight || 720, cropSize = 64;
         const sx = Math.max(0, Math.min(vw - cropSize, Math.round(origX - cropSize / 2)));
@@ -685,10 +833,17 @@
         thumbCtx.putImageData(imgData, 0, 0);
         thumbCtx.strokeStyle = 'rgba(56, 189, 248, 0.85)'; thumbCtx.lineWidth = 1.5;
         thumbCtx.beginPath(); thumbCtx.arc(32, 32, 10, 0, Math.PI * 2); thumbCtx.stroke();
-        return thumbCanvas.toDataURL('image/jpeg', 0.65);
+        // 썸네일 하단에 조도 및 RGB 스탬프 기록
+        const stamp = 'L:' + (meta.lux ?? currentLux) + ' R' + rgbState.r.toFixed(1) + 'G' + rgbState.g.toFixed(1) + 'B' + rgbState.b.toFixed(1);
+        thumbCtx.fillStyle = 'rgba(0, 0, 0, 0.72)';
+        thumbCtx.fillRect(0, 52, 64, 12);
+        thumbCtx.fillStyle = '#fde047';
+        thumbCtx.font = 'bold 8px monospace';
+        thumbCtx.textAlign = 'center';
+        thumbCtx.fillText(stamp, 32, 61);
+        return thumbCanvas.toDataURL('image/jpeg', 0.72);
       } catch (e) { return ''; }
     }
-
 
     LensAI.trackAndFetchVisitors().then((count) => {
       if (typeof count === 'number') { currentVisitorCount = count; visitorCountText.textContent = count.toLocaleString('ko-KR'); }
@@ -696,7 +851,7 @@
 
     function updateAiStatUI() {
       const c = LensAI.getCounts();
-      aiSampleStat.textContent = 'AI 메모리: 렌즈 ' + c.pos + ' / 오탐 ' + c.neg + ' | 대기함: ' + c.pending;
+      aiSampleStat.textContent = 'AI 메모리: 렌즈 ' + c.pos + ' / 오탐 ' + c.neg + ' | 조도학습: ' + c.luxCount + '건';
     }
 
     function setAdminSubMode(mode) {
@@ -706,14 +861,14 @@
 
       if (mode === 'train') {
         tabTrainBtn.classList.add('selected'); trainModeBox.style.display = 'block';
-        statusEl.textContent = '[학습 모드] 렌즈 터치(피크 자동캡처) 후 [+렌즈 샘플] -> [AI 학습/배포]';
+        statusEl.textContent = '[학습 모드] 렌즈 터치(피크+조도+RGB 자동캡처) 후 [+렌즈 샘플] -> [AI 학습/배포]';
       } else if (mode === 'review') {
         tabReviewBtn.classList.add('selected'); reviewModeBox.style.display = 'block';
         manualPin = null; LensAI.fetchPendingQueue().then(() => updateAiStatUI());
-        statusEl.textContent = '[검토 모드] 썸네일 터치 확대 후 렌즈/오탐 승인을 진행하세요.';
+        statusEl.textContent = '[검토 모드] 썸네일 터치 확대 후 조도·RGB 데이터와 함께 승인하세요.';
       } else {
         tabRgbBtn.classList.add('selected'); rgbModeBox.style.display = 'block';
-        statusEl.textContent = '[광학 필터] 야간투시경/IR 강조 프리셋 또는 RGB 슬라이더를 실시간 적용하세요.';
+        statusEl.textContent = '[RGB 미세조정] 슬라이더를 직접 움직여 조도별 최적 색감을 찾으세요.';
       }
     }
 
@@ -747,6 +902,7 @@
       LensAI.loadFromCloudAndInit().then(async () => {
         if (isAdminMode) await LensAI.fetchPendingQueue();
         updateAiStatUI();
+        if (filterMode === 'auto') applyAutoLuxPreset(true);
       }).catch(() => {});
     }, 200);
 
@@ -763,6 +919,14 @@
       return { x: Math.round(offsetX + normX * visibleW), y: Math.round(offsetY + normY * visibleH) };
     }
 
+    function captureCurrentEnvMeta() {
+      return {
+        lux: currentLux,
+        flashMode: flashMode,
+        rgb: { r: rgbState.r, g: rgbState.g, b: rgbState.b, contrast: rgbState.contrast }
+      };
+    }
+
     canvas.addEventListener('pointerdown', (e) => {
       if (!isAdminMode || adminSubMode !== 'train') return;
       if (!isRunning) { statusEl.textContent = '먼저 [카메라 시작]을 누른 뒤 렌즈 위치를 터치하세요.'; return; }
@@ -770,22 +934,24 @@
       manualPin = { x: pt.x, y: pt.y, time: performance.now() };
       peakPinPatch = extract32x32Patch(pt.x, pt.y);
       peakPinScore = -1;
-      statusEl.textContent = '위치 지정됨! 피크 반사 자동 추적 중... [+렌즈 샘플] 또는 [+오탐 샘플]을 누르세요.';
+      peakPinMeta = captureCurrentEnvMeta();
+      statusEl.textContent = '위치 지정됨! 피크 반사+조도+RGB 추적 중... [+렌즈 샘플]을 누르세요.';
     });
-
 
     document.getElementById('addPosBtn').onclick = () => {
       if (!isAdminMode) return;
       if (manualPin && isRunning) {
         const bestPatch = peakPinPatch || extract32x32Patch(manualPin.x, manualPin.y);
-        LensAI.addSample(bestPatch, true);
-        manualPin = null; peakPinPatch = null; peakPinScore = -1; updateAiStatUI();
-        statusEl.textContent = '터치 위치의 피크 반사 프레임이 [렌즈 샘플(+1)]로 저장되었습니다!';
+        const bestMeta = peakPinMeta || captureCurrentEnvMeta();
+        LensAI.addSample(bestPatch, true, bestMeta);
+        manualPin = null; peakPinPatch = null; peakPinScore = -1; peakPinMeta = null; updateAiStatUI();
+        statusEl.textContent = '피크 반사 + 조도(' + bestMeta.lux + ') + RGB(' + bestMeta.rgb.r + '/' + bestMeta.rgb.g + '/' + bestMeta.rgb.b + ') 학습 등록 완료!';
         return;
       }
       if (latestCandidateItems.length === 0) { statusEl.textContent = '먼저 화면에서 카메라 렌즈 위치를 손가락으로 터치해 지정하세요.'; return; }
-      LensAI.addSample(latestCandidateItems.at(0).patch, true);
-      updateAiStatUI(); statusEl.textContent = '자동 후보 1순위가 [렌즈 샘플(+1)]로 저장되었습니다.';
+      const topCand = latestCandidateItems.at(0);
+      LensAI.addSample(topCand.patch, true, topCand.meta);
+      updateAiStatUI(); statusEl.textContent = '자동 후보 1순위의 렌즈 및 조도·RGB 데이터가 저장되었습니다.';
     };
 
     document.getElementById('addNegBtn').onclick = () => {
@@ -793,7 +959,7 @@
       if (manualPin && isRunning) {
         const bestPatch = peakPinPatch || extract32x32Patch(manualPin.x, manualPin.y);
         LensAI.addSample(bestPatch, false);
-        manualPin = null; peakPinPatch = null; peakPinScore = -1; updateAiStatUI();
+        manualPin = null; peakPinPatch = null; peakPinScore = -1; peakPinMeta = null; updateAiStatUI();
         statusEl.textContent = '터치 위치의 오탐 패턴이 [오탐 샘플(+1)]로 저장되었습니다!';
         return;
       }
@@ -806,17 +972,25 @@
       if (!isAdminMode) return;
       const c = LensAI.getCounts();
       if (c.pos + c.neg < 1) { statusEl.textContent = '최소 1개 이상의 렌즈 또는 오탐 샘플을 먼저 추가해 주세요.'; return; }
-      statusEl.textContent = '핀셋 보정 메모리 동기화 및 Firebase 배포 중...';
+      statusEl.textContent = 'AI 핀셋 메모리 및 조도별 최적 RGB 모델 배포 중...';
       await LensAI.trainWithUserSamples();
       const ok = await LensAI.publishSamplesToCloud();
-      manualPin = null; peakPinPatch = null; updateAiStatUI();
-      statusEl.textContent = ok ? 'AI 학습 및 Firebase 배포 성공! (렌즈:' + c.pos + ' / 오탐:' + c.neg + ')' : '로컬 메모리 저장 완료 (Firebase 전송 실패)';
+      manualPin = null; peakPinPatch = null; peakPinMeta = null; updateAiStatUI();
+      statusEl.textContent = ok ? 'AI 학습 및 클라우드 배포 완료! (렌즈:' + c.pos + ' / 조도데이터:' + c.luxCount + '건)' : '로컬 저장 완료 (Firebase 전송 실패)';
     };
+
+    function formatRgbMetaText(meta) {
+      if (!meta || !meta.rgb) return 'RGB: 기본(1.0/1.0/1.0)';
+      return 'RGB: ' + meta.rgb.r + ' / ' + meta.rgb.g + ' / ' + meta.rgb.b + ' (C:' + meta.rgb.contrast + ')';
+    }
 
     function openZoomPreview(item) {
       if (!item.thumb || !item.thumb.startsWith('data:image')) return;
       zoomImg.src = item.thumb;
-      zoomMeta.innerHTML = '순수 반사 급등: <b>' + (item.meta.netSpike || 0) + '</b> | 프리즘 색분리: <b>' + (item.meta.prismShift || 0) + '%</b><br>기기 OS: <b>' + item.os + '</b>';
+      const luxText = (item.meta && typeof item.meta.lux === 'number') ? item.meta.lux + ' (' + getLuxCategory(item.meta.lux) + ')' : '미기록';
+      zoomMeta.innerHTML = '조도 수치: <b>' + luxText + '</b> | OS: <b>' + item.os + '</b><br>' +
+        '적용 필터: <b>' + formatRgbMetaText(item.meta) + '</b><br>' +
+        '반사 급등: <b>' + (item.meta.netSpike || 0) + '</b> | 프리즘: <b>' + (item.meta.prismShift || 0) + '%</b>';
       zoomModal.classList.add('open');
     }
 
@@ -843,14 +1017,15 @@
         } else { thumbDiv.textContent = '이미지없음'; }
 
         const senderHtml = isUserData ? '<span class="source-badge-user">일반 사용자</span>' : '<span class="source-badge-admin">관리자</span>';
+        const luxValStr = (item.meta && typeof item.meta.lux === 'number') ? '조도:' + item.meta.lux : '조도:-';
         const infoDiv = document.createElement('div');
         infoDiv.className = 'pending-info';
-        infoDiv.innerHTML = senderHtml + '<b>(' + item.os + ')</b><br>반사급등:' + (item.meta.netSpike || 0) + ' | 프리즘:' + (item.meta.prismShift || 0) + '%<br>(터치 시 확대)';
+        infoDiv.innerHTML = senderHtml + '<b>(' + item.os + ') ' + luxValStr + '</b><br>' + formatRgbMetaText(item.meta) + '<br>급등:' + (item.meta.netSpike || 0) + ' | 프리즘:' + (item.meta.prismShift || 0) + '%';
 
         const actDiv = document.createElement('div'); actDiv.className = 'pending-actions';
         const posAppBtn = document.createElement('button'); posAppBtn.className = 'btn-approve-pos'; posAppBtn.textContent = '렌즈 승인';
         posAppBtn.onclick = async () => {
-          LensAI.addSample(item.p32, true); await LensAI.removePendingItem(item.id);
+          LensAI.addSample(item.p32, true, item.meta); await LensAI.removePendingItem(item.id);
           await LensAI.trainWithUserSamples(); await LensAI.publishSamplesToCloud(); renderPendingModal();
         };
 
@@ -873,16 +1048,15 @@
     document.getElementById('closeModalBtn').onclick = () => { adminModal.classList.remove('open'); };
     document.getElementById('approveAllBtn').onclick = async () => {
       const list = LensAI.getPendingList().slice(); if (list.length === 0) return;
-      for (const item of list) { LensAI.addSample(item.p32, true); await LensAI.removePendingItem(item.id); }
+      for (const item of list) { LensAI.addSample(item.p32, true, item.meta); await LensAI.removePendingItem(item.id); }
       await LensAI.trainWithUserSamples(); await LensAI.publishSamplesToCloud(); renderPendingModal();
-      statusEl.textContent = '대기 데이터 전체 AI 학습 및 배포 완료!';
+      statusEl.textContent = '대기 데이터(조도·RGB 포함) 전체 학습 및 배포 완료!';
     };
     document.getElementById('resetModelBtn').onclick = async () => {
-      if (!confirm('AI 메모리와 샘플을 초기 상태로 되돌릴까요?')) return;
+      if (!confirm('AI 메모리와 조도-RGB 학습 데이터를 모두 초기화할까요?')) return;
       await LensAI.resetAll(); updateAiStatUI(); adminModal.classList.remove('open');
-      statusEl.textContent = 'AI 메모리가 초기 상태로 리셋되었습니다.';
+      statusEl.textContent = 'AI 메모리 및 조도 학습 데이터가 초기화되었습니다.';
     };
-
 
     function pad2(n) { return String(n).padStart(2, '0'); }
     function getFormattedNow() {
@@ -934,6 +1108,7 @@
         flashModeBtn.classList.add('ramp');
       }
       updateIntervalUI();
+      if (filterMode === 'auto') applyAutoLuxPreset(true);
       if (isRunning) startFlashController();
     };
     recBtn.onclick = () => {
@@ -972,7 +1147,7 @@
         mediaRecorder.start(200); isRecording = true; recStartTime = performance.now(); recElapsedText = '00:00';
         recTimerBadge.textContent = '● REC 00:00'; recTimerBadge.classList.add('active');
         recBtn.classList.add('recording'); recLabel.textContent = 'STOP';
-        statusEl.textContent = '녹화 중... 다시 누르면 저장 창이 열립니다.';
+        statusEl.textContent = '녹화 중(조도·RGB 필터 기록중)... 다시 누르면 저장됩니다.';
       } catch (err) { statusEl.textContent = '녹화 오류: ' + err.message; }
     }
 
@@ -1023,7 +1198,6 @@
         animFrameId = requestAnimationFrame(processFrame);
       } catch (err) { statusEl.textContent = '카메라 접근 실패: HTTPS 및 권한을 확인하세요.'; }
     }
-
 
     function stopCamera() {
       if (isRecording) stopRecording();
@@ -1172,7 +1346,7 @@
       const isCollapsed = uiPanel.classList.contains('collapsed');
       const padX = Math.round(vw * 0.04), panelW = vw - padX * 2;
       const btnH = Math.round(vh * 0.068), gap = Math.round(vw * 0.025);
-      const panelH = isCollapsed ? btnH + Math.round(vh * 0.045) : Math.round(vh * 0.27);
+      const panelH = isCollapsed ? btnH + Math.round(vh * 0.045) : Math.round(vh * 0.28);
       const panelX = padX, panelY = vh - panelH - Math.round(vh * 0.02);
 
       recCtx.save();
@@ -1185,12 +1359,13 @@
       recCtx.fillStyle = '#34c759'; recCtx.textAlign = 'center'; recCtx.textBaseline = 'middle';
       recCtx.fillText(APP_VERSION, leftX + verW / 2, topY + verH / 2);
 
-      const visText = '👁 ' + currentVisitorCount.toLocaleString('ko-KR'), visFont = Math.max(12, Math.round(vw * 0.024));
-      recCtx.font = '700 ' + visFont + 'px -apple-system, sans-serif';
-      const visW = recCtx.measureText(visText).width + 20, visH = Math.round(visFont * 1.8), visY = topY + verH + 6;
-      recCtx.fillStyle = 'rgba(15, 15, 18, 0.72)';
-      recCtx.beginPath(); recCtx.roundRect(leftX, visY, visW, visH, 999); recCtx.fill();
-      recCtx.fillStyle = '#a1a1aa'; recCtx.fillText(visText, leftX + visW / 2, visY + visH / 2);
+      const luxStr = '조도: ' + currentLux + ' (' + getLuxCategory(currentLux) + ')';
+      const luxFont = Math.max(12, Math.round(vw * 0.024));
+      recCtx.font = '800 ' + luxFont + 'px -apple-system, sans-serif';
+      const luxW = recCtx.measureText(luxStr).width + 22, luxH = Math.round(luxFont * 1.8), luxY = topY + verH + 6;
+      recCtx.fillStyle = 'rgba(15, 15, 18, 0.82)';
+      recCtx.beginPath(); recCtx.roundRect(leftX, luxY, luxW, luxH, 999); recCtx.fill();
+      recCtx.fillStyle = '#fde047'; recCtx.fillText(luxStr, leftX + luxW / 2, luxY + luxH / 2);
 
       const clockText = getFormattedNow(), clockFont = Math.max(14, Math.round(vw * 0.03));
       recCtx.font = 'bold ' + clockFont + 'px -apple-system, sans-serif';
@@ -1199,12 +1374,13 @@
       recCtx.beginPath(); recCtx.roundRect((vw - clockW) / 2, topY, clockW, clockH, 999); recCtx.fill();
       recCtx.fillStyle = '#f4f4f5'; recCtx.fillText(clockText, vw / 2, topY + clockH / 2);
 
-      const aiText = '● 프리즘 AI 가동중', aiFont = Math.max(12, Math.round(vw * 0.024));
-      recCtx.font = '800 ' + aiFont + 'px -apple-system, sans-serif';
-      const aiW = recCtx.measureText(aiText).width + 24, aiH = Math.round(aiFont * 1.8), aiY = topY + clockH + 6;
-      recCtx.fillStyle = 'rgba(12, 26, 18, 0.82)';
-      recCtx.beginPath(); recCtx.roundRect((vw - aiW) / 2, aiY, aiW, aiH, 999); recCtx.fill();
-      recCtx.fillStyle = '#4ade80'; recCtx.fillText(aiText, vw / 2, aiY + aiH / 2);
+      const rgbStr = 'RGB: ' + rgbState.r.toFixed(1) + '/' + rgbState.g.toFixed(1) + '/' + rgbState.b.toFixed(1) + ' C:' + rgbState.contrast.toFixed(1);
+      const rgbFont = Math.max(12, Math.round(vw * 0.023));
+      recCtx.font = '800 ' + rgbFont + 'px -apple-system, sans-serif';
+      const rgbW = recCtx.measureText(rgbStr).width + 24, rgbH = Math.round(rgbFont * 1.8), rgbY = topY + clockH + 6;
+      recCtx.fillStyle = 'rgba(15, 15, 18, 0.82)';
+      recCtx.beginPath(); recCtx.roundRect((vw - rgbW) / 2, rgbY, rgbW, rgbH, 999); recCtx.fill();
+      recCtx.fillStyle = '#93c5fd'; recCtx.fillText(rgbStr, vw / 2, rgbY + rgbH / 2);
 
       const timerText = '● REC ' + recElapsedText, timerFont = Math.max(14, Math.round(vw * 0.03));
       recCtx.font = '800 ' + timerFont + 'px -apple-system, sans-serif';
@@ -1231,7 +1407,7 @@
         const infoFont = Math.max(12, Math.round(vw * 0.025));
         recCtx.font = infoFont + 'px -apple-system, sans-serif'; recCtx.textAlign = 'left'; recCtx.fillStyle = '#e4e4e7';
         const rowStartY = btnY + btnH + Math.round(vh * 0.03), rowGap = Math.round(vh * 0.036);
-        recCtx.fillText('카메라 노출: ' + expSlider.value + ' EV', panelX + gap + 4, rowStartY);
+        recCtx.fillText('카메라 노출: ' + expSlider.value + ' EV | 필터모드: ' + filterMode.toUpperCase(), panelX + gap + 4, rowStartY);
         recCtx.fillText('AI 검출 기준: ' + minConfInput.value + '%', panelX + gap + 4, rowStartY + rowGap);
         recCtx.fillText(intLabel.textContent, panelX + gap + 4, rowStartY + rowGap * 2);
         recCtx.fillStyle = '#ffd60a'; recCtx.textAlign = 'center';
@@ -1275,6 +1451,8 @@
       const vw = video.videoWidth, vh = video.videoHeight;
       if (canvas.width !== vw || canvas.height !== vh) { canvas.width = vw; canvas.height = vh; }
 
+      if (filterMode === 'rgsweep') updateRgSweep(now);
+
       if (isAdminMode && adminSubMode === 'train' && manualPin && (now - manualPin.time < 1500)) {
         const curPatch = extract32x32Patch(manualPin.x, manualPin.y);
         const cIdx = (15 * 32 + 15) * 3;
@@ -1282,6 +1460,7 @@
         if (centerBright > peakPinScore) {
           peakPinScore = centerBright;
           peakPinPatch = curPatch;
+          peakPinMeta = captureCurrentEnvMeta();
         }
       }
 
@@ -1296,11 +1475,24 @@
       const data = imgData.data, pixelCount = sw * sh;
       if (!currGray || currGray.length !== pixelCount) currGray = new Uint8Array(pixelCount);
 
+      let rawLuxSum = 0, luxSamples = 0;
+      const useCustomFilter = rgbState.isCustom;
       for (let i = 0, j = 0; j < pixelCount; i += 4, j++) {
-        currGray[j] = (data[i] + data[i + 1] + data[i + 2]) / 3;
+        const r = data[i], g = data[i + 1], b = data[i + 2];
+        if ((j & 15) === 0) {
+          rawLuxSum += (0.299 * r + 0.587 * g + 0.114 * b);
+          luxSamples++;
+        }
+        if (useCustomFilter) {
+          const fr = lutR[r], fg = lutG[g], fb = lutB[b];
+          currGray[j] = Math.max(fr, fg, fb);
+        } else {
+          currGray[j] = (r + g + b) / 3;
+        }
       }
+      updateLuxHUD(rawLuxSum / Math.max(1, luxSamples));
+      if (filterMode === 'auto') applyAutoLuxPreset(false);
 
-      // 실시간 Canvas 픽셀 필터 렌더링 (iOS/Android 100% 하드웨어 호환 및 녹화 동시 반영)
       if (rgbState.isCustom) {
         if (renderCanvas.width !== sw || renderCanvas.height !== sh) {
           renderCanvas.width = sw; renderCanvas.height = sh;
@@ -1387,7 +1579,13 @@
           const aiCandidates = new Array(), collectedItems = new Array(), minThreshold = Number(minConfInput.value);
           for (const prop of topProposals) {
             const patch32 = extract32x32Patch(prop.x, prop.y);
-            const metaObj = { netSpike: prop.netSpike, prismShift: Math.round(prop.prismShift * 100) };
+            const metaObj = {
+              netSpike: prop.netSpike,
+              prismShift: Math.round(prop.prismShift * 100),
+              lux: currentLux,
+              flashMode: flashMode,
+              rgb: { r: rgbState.r, g: rgbState.g, b: rgbState.b, contrast: rgbState.contrast }
+            };
             collectedItems.push({ x: prop.x, y: prop.y, patch: patch32, meta: metaObj });
             const prob = LensAI.predictPatch(patch32, { prismShift: prop.prismShift });
             const conf = Math.min(99, Math.round(prob * 100));
@@ -1415,7 +1613,7 @@
             if (!isAdminMode && (now - lastAutoSubmitTime > 9000)) {
               lastAutoSubmitTime = now;
               const topItem = confirmedTargets.at(0);
-              const thumbUrl = captureTargetThumbnail(topItem.x, topItem.y);
+              const thumbUrl = captureTargetThumbnail(topItem.x, topItem.y, topItem.meta);
               LensAI.submitToPendingQueue(topItem.patch, true, 'user', thumbUrl, topItem.meta);
             }
           }
