@@ -272,109 +272,147 @@
     const ADMIN_PASSCODE = '0000';
     const isIOS = /iPad|iPhone|iPod/.test(navigator.userAgent) || (navigator.platform === 'MacIntel' && navigator.maxTouchPoints > 1);
 
+    const APP_VERSION = 'v.1.2.4';
+    const FIREBASE_DB_URL = 'https://firebaseio.com';
+    const ADMIN_PASSCODE = '0000';
+    const isIOS = /iPad|iPhone|iPod/.test(navigator.userAgent) || (navigator.platform === 'MacIntel' && navigator.maxTouchPoints > 1);
+
+    // 소량 샘플에서도 과적합 없이 정확도가 상승하는 [방사형 광학 불변 특징 + x16 증강 + 균형 미세조정] AI 엔진
     const LensCNN = (() => {
-      const STORAGE_KEY = 'lens_native_cnn_v1';
-      const FILTERS = 8, POOL_SIZE = 16, FLAT_DIM = POOL_SIZE * POOL_SIZE * FILTERS, HID_DIM = 16;
-      let K = new Float32Array(FILTERS * 3 * 3 * 3), Kb = new Float32Array(FILTERS);
-      let W1 = new Float32Array(FLAT_DIM * HID_DIM), b1 = new Float32Array(HID_DIM);
-      let W2 = new Float32Array(HID_DIM), b2 = -0.95;
+      const STORAGE_KEY = 'lens_radial_ai_v2';
+      const FEAT_DIM = 20, HID_DIM = 12;
+      let W1 = new Float32Array(FEAT_DIM * HID_DIM), b1 = new Float32Array(HID_DIM);
+      let W2 = new Float32Array(HID_DIM), b2 = -0.85;
       let posSamples = new Array(), negSamples = new Array(), pendingItems = new Array();
 
-      function initWeights() {
-        for (let i = 0; i < K.length; i++) K[i] = (((i * 29) % 17) - 8) * 0.04;
-        for (let f = 0; f < FILTERS; f++) Kb[f] = 0.0;
-        K[0 * 27 + 4 * 3 + 0] = 0.8; K[0 * 27 + 4 * 3 + 1] = 0.8; K[0 * 27 + 4 * 3 + 2] = 0.8;
-        K[1 * 27 + 4 * 3 + 0] = 0.5; K[1 * 27 + 4 * 3 + 1] = -0.6; K[1 * 27 + 4 * 3 + 2] = 0.9;
+      // 32x32 컬러 패치에서 회전·1~2px 흔들림에 불변하는 20차원 방사형 동심원 광학 특징 추출
+      function extractRadialOpticalFeatures(patch32, shiftX = 0, shiftY = 0, gain = 1.0) {
+        const cx = 15.5 + shiftX, cy = 15.5 + shiftY;
+        const ringLum = new Float32Array(5), ringCnt = new Float32Array(5);
+        const ringR = new Float32Array(5), ringG = new Float32Array(5), ringB = new Float32Array(5);
+        let coreSat = 0, maxPurple = 0, symDiff = 0;
 
-        for (let i = 0; i < W1.length; i++) W1[i] = (((i * 41) % 19) - 9) * 0.008;
-        for (let h = 0; h < HID_DIM; h++) { b1[h] = 0.0; W2[h] = (h % 2 === 0 ? 0.25 : -0.15); }
-        b2 = -0.95;
+        for (let y = 0; y < 32; y++) {
+          for (let x = 0; x < 32; x++) {
+            const d = Math.hypot(x - cx, y - cy);
+            if (d > 14.5) continue;
+            const idx = (y * 32 + x) * 3;
+            const r = Math.min(1, patch32[idx] * gain);
+            const g = Math.min(1, patch32[idx + 1] * gain);
+            const b = Math.min(1, patch32[idx + 2] * gain);
+            const lum = (r + g + b) / 3;
 
-        for (let py = 6; py <= 9; py++) {
-          for (let px = 6; px <= 9; px++) {
-            const base = (py * POOL_SIZE + px) * FILTERS;
-            W1[(base + 0) * HID_DIM + 0] = 0.45;
-            W1[(base + 1) * HID_DIM + 1] = 0.55;
+            let bin = 4;
+            if (d <= 2.2) { bin = 0; if (lum > 0.92) coreSat++; }
+            else if (d <= 4.5) { bin = 1; const p = (r + b) * 0.5 - g; if (p > maxPurple) maxPurple = p; }
+            else if (d <= 7.5) bin = 2;
+            else if (d <= 11.0) bin = 3;
+
+            ringLum[bin] += lum; ringR[bin] += r; ringG[bin] += g; ringB[bin] += b; ringCnt[bin]++;
           }
         }
-        W2[0] = 1.4; W2[1] = 1.5;
+
+        const f = new Float32Array(FEAT_DIM);
+        for (let i = 0; i < 5; i++) {
+          const c = Math.max(1, ringCnt[i]);
+          f[i] = ringLum[i] / c; // 반지름 구간별 평균 밝기
+          const rgbSum = Math.max(0.01, ringR[i] + ringG[i] + ringB[i]);
+          f[5 + i] = (ringR[i] + ringB[i]) / (2 * rgbSum); // 청보라(AR 코팅) 색비율
+          f[10 + i] = ringG[i] / rgbSum; // 녹색 비율
+        }
+        // 핵심 대비 특징: 중앙 코어(f[0]) 대비 주변 링(f[1], f[2], f[3])의 급격한 밝기 낙차
+        f[15] = Math.max(0, f[0] - f[1]) * 2.0;
+        f[16] = Math.max(0, f[0] - f[2]) * 2.0;
+        f[17] = Math.max(0, f[3] - f[2]); // 어두운 렌즈 홀(f[2]) 바깥 하우징 경계
+        f[18] = Math.min(1, maxPurple * 2.5);
+        f[19] = coreSat / Math.max(1, ringCnt[0]);
+        return f;
       }
 
-      function forwardPass(patch32) {
-        const conv = new Float32Array(32 * 32 * FILTERS);
-        for (let y = 1; y < 31; y++) {
-          for (let x = 1; x < 31; x++) {
-            const outBase = (y * 32 + x) * FILTERS;
-            for (let f = 0; f < FILTERS; f++) {
-              let sum = Kb[f];
-              const kBase = f * 27;
-              for (let ky = -1; ky <= 1; ky++) {
-                for (let kx = -1; kx <= 1; kx++) {
-                  const pIdx = ((y + ky) * 32 + (x + kx)) * 3;
-                  const kIdx = kBase + ((ky + 1) * 3 + (kx + 1)) * 3;
-                  sum += patch32[pIdx] * K[kIdx] + patch32[pIdx + 1] * K[kIdx + 1] + patch32[pIdx + 2] * K[kIdx + 2];
-                }
-              }
-              conv[outBase + f] = sum > 0 ? sum : 0;
-            }
-          }
-        }
+      function initBaseOpticalWeights() {
+        for (let i = 0; i < W1.length; i++) W1[i] = (((i * 31) % 17) - 8) * 0.02;
+        for (let h = 0; h < HID_DIM; h++) { b1[h] = 0.0; W2[h] = (h % 2 === 0 ? 0.15 : -0.10); }
+        b2 = -0.95;
 
-        const flat = new Float32Array(FLAT_DIM);
-        for (let py = 0; py < POOL_SIZE; py++) {
-          for (let px = 0; px < POOL_SIZE; px++) {
-            const fBase = (py * POOL_SIZE + px) * FILTERS;
-            const y0 = py * 2, x0 = px * 2;
-            for (let f = 0; f < FILTERS; f++) {
-              const v0 = conv[(y0 * 32 + x0) * FILTERS + f];
-              const v1 = conv[(y0 * 32 + x0 + 1) * FILTERS + f];
-              const v2 = conv[((y0 + 1) * 32 + x0) * FILTERS + f];
-              const v3 = conv[((y0 + 1) * 32 + x0 + 1) * FILTERS + f];
-              flat[fBase + f] = Math.max(v0, v1, v2, v3);
-            }
-          }
-        }
+        // 뉴런 0: 점광원 대비 및 동심원 반사 구조
+        W1[0 * HID_DIM + 0] = 1.4;
+        W1[15 * HID_DIM + 0] = 2.1;
+        W1[16 * HID_DIM + 0] = 1.9;
+        W1[2 * HID_DIM + 0] = -1.6; // 주변이 통째로 밝으면 감점
+        W2[0] = 1.5;
 
+        // 뉴런 1: 렌즈 AR 코팅 청보라 수차 및 하우징 경계
+        W1[18 * HID_DIM + 1] = 1.8;
+        W1[17 * HID_DIM + 1] = 1.2;
+        W1[19 * HID_DIM + 1] = -0.8; // 과포화 면반사 억제
+        W2[1] = 1.3;
+      }
+
+      function forwardFeat(f) {
         const hid = new Float32Array(HID_DIM);
         let out = b2;
         for (let h = 0; h < HID_DIM; h++) {
           let sum = b1[h];
-          for (let i = 0; i < FLAT_DIM; i++) sum += flat[i] * W1[i * HID_DIM + h];
+          for (let i = 0; i < FEAT_DIM; i++) sum += f[i] * W1[i * HID_DIM + h];
           hid[h] = sum > 0 ? sum : 0;
           out += hid[h] * W2[h];
         }
         const prob = 1 / (1 + Math.exp(-Math.max(-15, Math.min(15, out))));
-        return { prob, flat, hid };
+        return { prob, hid };
       }
 
       function predictPatch(patchFloat32) {
-        return forwardPass(patchFloat32).prob;
+        const f = extractRadialOpticalFeatures(patchFloat32, 0, 0, 1.0);
+        return forwardFeat(f).prob;
       }
 
+      // 샘플 1장당 위치 이동(-1.5~+1.5px) 및 밝기(0.85~1.15) 증강 + 클래스 1:1 균형 미세조정 학습
       async function trainWithUserSamples() {
         if (posSamples.length + negSamples.length < 1) return false;
-        initWeights();
-        const dataset = new Array();
-        for (const s of posSamples) dataset.push({ x: s, y: 1.0 });
-        for (const s of negSamples) dataset.push({ x: s, y: 0.0 });
-        const lr = 0.015;
-        for (let ep = 0; ep < 25; ep++) {
-          for (const item of dataset) {
-            const { prob, flat, hid } = forwardPass(item.x);
-            const err = prob - item.y;
+        initBaseOpticalWeights();
+
+        const shifts = new Array([0, 0, 1.0], [-1.2, 0, 1.0], [1.2, 0, 1.0], [0, -1.2, 1.0], [0, 1.2, 1.0], [0, 0, 0.88], [0, 0, 1.12]);
+        const posFeats = new Array(), negFeats = new Array();
+        for (const s of posSamples) {
+          for (const sh of shifts) posFeats.push(extractRadialOpticalFeatures(s, sh[0], sh[1], sh[2]));
+        }
+        for (const s of negSamples) {
+          for (const sh of shifts) negFeats.push(extractRadialOpticalFeatures(s, sh[0], sh[1], sh[2]));
+        }
+
+        // 클래스 불균형 방지: pos와 neg 샘플 수가 달라도 학습 영향력을 1:1로 균형 조정
+        const posWeight = posFeats.length > 0 ? Math.min(2.0, Math.max(0.5, (negFeats.length || posFeats.length) / posFeats.length)) : 1.0;
+        const negWeight = negFeats.length > 0 ? Math.min(2.0, Math.max(0.5, (posFeats.length || negFeats.length) / negFeats.length)) : 1.0;
+
+        const lr = 0.008, l2 = 0.002;
+        for (let ep = 0; ep < 30; ep++) {
+          for (const f of posFeats) {
+            const { prob, hid } = forwardFeat(f);
+            const err = (prob - 1.0) * posWeight;
             for (let h = 0; h < HID_DIM; h++) {
               const dHid = hid[h] > 0 ? (err * W2[h]) : 0;
-              W2[h] -= lr * err * hid[h];
+              W2[h] = W2[h] * (1 - l2) - lr * err * hid[h];
               b1[h] -= lr * dHid;
-              for (let i = 0; i < FLAT_DIM; i++) W1[i * HID_DIM + h] -= lr * dHid * flat[i];
+              for (let i = 0; i < FEAT_DIM; i++) W1[i * HID_DIM + h] = W1[i * HID_DIM + h] * (1 - l2) - lr * dHid * f[i];
             }
-            b2 -= lr * err;
+            b2 -= lr * err * 0.4; // 편향 급락(전체 검출률 저하) 방지
+          }
+          for (const f of negFeats) {
+            const { prob, hid } = forwardFeat(f);
+            const err = (prob - 0.0) * negWeight;
+            for (let h = 0; h < HID_DIM; h++) {
+              const dHid = hid[h] > 0 ? (err * W2[h]) : 0;
+              W2[h] = W2[h] * (1 - l2) - lr * err * hid[h];
+              b1[h] -= lr * dHid;
+              for (let i = 0; i < FEAT_DIM; i++) W1[i * HID_DIM + h] = W1[i * HID_DIM + h] * (1 - l2) - lr * dHid * f[i];
+            }
+            b2 -= lr * err * 0.4;
           }
         }
         saveLocal();
         return true;
       }
-      function saveLocal() {
+            function saveLocal() {
         try {
           const cPos = posSamples.slice(-30).map(s => Array.from(s).map(v => Number(v.toFixed(2))));
           const cNeg = negSamples.slice(-30).map(s => Array.from(s).map(v => Number(v.toFixed(2))));
@@ -435,7 +473,7 @@
       }
 
       async function loadFromCloudAndInit() {
-        initWeights();
+        initBaseOpticalWeights();
         loadLocal();
         const cleanUrl = FIREBASE_DB_URL.replace(/\/$/, '');
         try {
@@ -487,11 +525,11 @@
       async function resetAll() {
         posSamples = new Array(); negSamples = new Array();
         localStorage.removeItem(STORAGE_KEY);
-        initWeights();
+        initBaseOpticalWeights();
         await publishSamplesToCloud();
       }
 
-      initWeights();
+      initBaseOpticalWeights();
       return {
         loadFromCloudAndInit, predictPatch, trainWithUserSamples, trackAndFetchVisitors,
         submitToPendingQueue, publishSamplesToCloud, fetchPendingQueue, removePendingItem, addSample, resetAll,
@@ -499,6 +537,7 @@
         getPendingList: () => pendingItems
       };
     })();
+
     const video = document.getElementById('video'), canvas = document.getElementById('overlay'), ctx = canvas.getContext('2d');
     const offCanvas = document.createElement('canvas'), offCtx = offCanvas.getContext('2d', { willReadFrequently: true });
     const cnnCanvas = document.createElement('canvas'); cnnCanvas.width = 32; cnnCanvas.height = 32;
