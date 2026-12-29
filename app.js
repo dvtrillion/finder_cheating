@@ -327,7 +327,8 @@ let currentLux = 50, lastAutoLuxUpdate = 0, lastSweepUpdate = 0;
 let lutR = new Uint8ClampedArray(256), lutG = new Uint8ClampedArray(256), lutB = new Uint8ClampedArray(256);
 let currentVisitorCount = 0;
 let isAdminMode = localStorage.getItem('lens_ai_is_admin') === 'true', adminSubMode = 'train';
-let backendUrl = localStorage.getItem('lens_ai_backend_url') || '', mockIrActive = false, mockRfActive = false;
+const DEFAULT_BACKEND_URL = 'https://finder-cheating.onrender.com/api/v1/detect-camera';
+let backendUrl = localStorage.getItem('lens_ai_backend_url') || DEFAULT_BACKEND_URL, mockIrActive = false, mockRfActive = false;
 let isRunning = false, isBusyApplying = false, isRecording = false;
 let mediaRecorder = null, recordedChunks = new Array(), recStartTime = 0, recElapsedText = '00:00', flashMode = 'ramp';
 let stream = null, track = null, torchOn = false, torchSupported = false, torchChangeTime = 0;
@@ -573,6 +574,37 @@ backendUrlInput.oninput = () => {
   backendUrl = backendUrlInput.value.trim();
   localStorage.setItem('lens_ai_backend_url', backendUrl);
 };
+
+const testServerBtn = document.getElementById('testServerBtn');
+if (testServerBtn) {
+  testServerBtn.onclick = async () => {
+    const targetUrl = backendUrlInput.value.trim() || DEFAULT_BACKEND_URL;
+    backendUrl = targetUrl;
+    localStorage.setItem('lens_ai_backend_url', backendUrl);
+    statusEl.textContent = 'Render 서버로 테스트 신호 전송 중... (수면 모드 시 최대 50초 소요)';
+    try {
+      const res = await fetch(backendUrl, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({
+          version: APP_VERSION,
+          confidence: 85,
+          position: { x: 640, y: 360 },
+          meta: { irSensor: mockIrActive, rfSensor: mockRfActive, test: true },
+          timestamp: Date.now()
+        })
+      });
+      if (res.ok) {
+        const data = await res.json();
+        statusEl.textContent = '✅ 서버 연결 성공! 위험도: ' + data.risk_level + ' (' + data.final_confidence + '%) | 모드: ' + data.model_mode;
+      } else {
+        statusEl.textContent = '❌ 서버 응답 오류: HTTP ' + res.status;
+      }
+    } catch (e) {
+      statusEl.textContent = '❌ 서버 연결 실패: 주소 또는 인터넷 상태를 확인하세요.';
+    }
+  };
+}
 
 mockIrBtn.onclick = () => {
   mockIrActive = !mockIrActive;
