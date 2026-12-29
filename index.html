@@ -108,12 +108,14 @@
             </div>
           </div>
           <div id="serverModeBox" style="display:none;">
-            <input id="backendUrlInput" type="url" placeholder="https://서버주소/api/v1/detect-camera" />
+            <input id="backendUrlInput" type="url" value="https://finder-cheating.onrender.com/api/v1/detect-camera" placeholder="https://서버주소/api/v1/detect-camera" />
             <div class="server-btns">
-              <button id="mockIrBtn" type="button">가상 IR 반사: OFF</button>
-              <button id="mockRfBtn" type="button">가상 RF 감지: OFF</button>
+              <button id="testServerBtn" type="button" style="background:#0284c7;">서버 통신 테스트</button>
+              <button id="mockIrBtn" type="button">가상 IR: OFF</button>
+              <button id="mockRfBtn" type="button">가상 RF: OFF</button>
             </div>
           </div>
+
         </div>
         <div id="status">대기 중... 카메라 시작 후 노란 박스 안에 의심 부위를 비추세요.</div>
       </div>
