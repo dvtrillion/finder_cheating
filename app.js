@@ -608,14 +608,14 @@ if (testServerBtn) {
 
 mockIrBtn.onclick = () => {
   mockIrActive = !mockIrActive;
-  mockIrBtn.textContent = '가상 IR 반사: ' + (mockIrActive ? 'ON' : 'OFF');
+  mockIrBtn.textContent = '가상 IR: ' + (mockIrActive ? 'ON' : 'OFF');
   mockIrBtn.classList.toggle('active', mockIrActive);
   statusEl.textContent = mockIrActive ? '[테스트] 가상 적외선(IR) 반사 신호 주입 활성화됨' : '[테스트] 가상 IR 반사 신호 해제됨';
 };
 
 mockRfBtn.onclick = () => {
   mockRfActive = !mockRfActive;
-  mockRfBtn.textContent = '가상 RF 감지: ' + (mockRfActive ? 'ON' : 'OFF');
+  mockRfBtn.textContent = '가상 RF: ' + (mockRfActive ? 'ON' : 'OFF');
   mockRfBtn.classList.toggle('active', mockRfActive);
   statusEl.textContent = mockRfActive ? '[테스트] 가상 무선 주파수(RF) 감지 가중치 활성화됨' : '[테스트] 가상 RF 감지 해제됨';
 };
