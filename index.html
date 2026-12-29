@@ -69,6 +69,16 @@
           <input type="range" id="interval" min="80" max="500" step="10" value="180" />
         </div>
         <div id="adminPanel">
+          <!-- 관리자 탭 버튼 줄에 추가 -->
+<button id="tabServerBtn" type="button">서버 연동</button>
+
+<!-- 관리자 패널 안쪽에 추가 -->
+<div id="serverModeBox" style="display:none;">
+  <input id="backendUrlInput" type="url" placeholder="https://서버주소/api/v1/detect-camera" style="width:100%;padding:6px;border-radius:6px;margin-bottom:6px;" />
+  <button id="mockIrBtn" type="button">가상 IR 반사: OFF</button>
+  <button id="mockRfBtn" type="button">가상 RF 감지: OFF</button>
+</div>
+
           <div class="admin-tabs">
             <button id="tabTrainBtn" class="selected" type="button">학습 모드</button>
             <button id="tabReviewBtn" type="button">검토 모드</button>
