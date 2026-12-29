@@ -3,8 +3,8 @@
 <head>
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no, viewport-fit=cover" />
-  <title>AI 불법 초소형 카메라 검출기 v.1.2.7</title>
-
+  <title>AI 불법 초소형 카메라 검출기 v.1.3.0</title>
+  <link rel="stylesheet" href="style.css" />
 </head>
 <body>
   <div id="container">
@@ -13,7 +13,7 @@
     <canvas id="overlay"></canvas>
 
     <div id="leftTopStack">
-      <div id="versionBadge">v.1.2.7</div>
+      <div id="versionBadge">v.1.3.0</div>
       <div id="visitorBadge" title="누적 방문자 수">
         <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round">
           <path d="M1 12s4-7 11-7 11 7 11 7-4 7-11 7-11-7-11-7z"/>
@@ -69,20 +69,11 @@
           <input type="range" id="interval" min="80" max="500" step="10" value="180" />
         </div>
         <div id="adminPanel">
-          <!-- 관리자 탭 버튼 줄에 추가 -->
-<button id="tabServerBtn" type="button">서버 연동</button>
-
-<!-- 관리자 패널 안쪽에 추가 -->
-<div id="serverModeBox" style="display:none;">
-  <input id="backendUrlInput" type="url" placeholder="https://서버주소/api/v1/detect-camera" style="width:100%;padding:6px;border-radius:6px;margin-bottom:6px;" />
-  <button id="mockIrBtn" type="button">가상 IR 반사: OFF</button>
-  <button id="mockRfBtn" type="button">가상 RF 감지: OFF</button>
-</div>
-
           <div class="admin-tabs">
             <button id="tabTrainBtn" class="selected" type="button">학습 모드</button>
             <button id="tabReviewBtn" type="button">검토 모드</button>
-            <button id="tabRgbBtn" type="button">RGB 미세조정</button>
+            <button id="tabRgbBtn" type="button">RGB 조정</button>
+            <button id="tabServerBtn" type="button">서버 연동</button>
           </div>
           <div id="trainModeBox">
             <div class="admin-stat" id="aiSampleStat">AI 메모리: 렌즈 0 / 오탐 0 | 조도학습: 0건</div>
@@ -116,11 +107,19 @@
               </div>
             </div>
           </div>
+          <div id="serverModeBox" style="display:none;">
+            <input id="backendUrlInput" type="url" placeholder="https://서버주소/api/v1/detect-camera" />
+            <div class="server-btns">
+              <button id="mockIrBtn" type="button">가상 IR 반사: OFF</button>
+              <button id="mockRfBtn" type="button">가상 RF 감지: OFF</button>
+            </div>
+          </div>
         </div>
         <div id="status">대기 중... 카메라 시작 후 노란 박스 안에 의심 부위를 비추세요.</div>
       </div>
     </div>
   </div>
+
   <div id="adminModal">
     <div class="modal-card">
       <div class="modal-title">
@@ -147,6 +146,6 @@
     </div>
   </div>
 
-
+  <script src="app.js"></script>
 </body>
 </html>
