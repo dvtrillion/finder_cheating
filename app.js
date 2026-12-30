@@ -74,9 +74,11 @@ const LensAI = (() => {
     negPrototypes = new Array();
     const shifts = new Array(new Array(0, 0), new Array(-1, 0), new Array(1, 0), new Array(0, -1), new Array(0, 1));
     for (const p of posRawPatches) {
+      if (p.length === 13) { posPrototypes.push(p); continue; }
       for (const s of shifts) posPrototypes.push(extractCompactFeature(p, s[0], s[1]));
     }
     for (const p of negRawPatches) {
+      if (p.length === 13) { negPrototypes.push(p); continue; }
       for (const s of shifts) negPrototypes.push(extractCompactFeature(p, s[0], s[1]));
     }
   }
@@ -197,17 +199,19 @@ const LensAI = (() => {
 
   async function publishSamplesToCloud() {
     const cleanUrl = FIREBASE_DB_URL.replace(/\/$/, '');
+    const baseApi = (backendUrl || DEFAULT_BACKEND_URL).replace(/\/api\/v1\/detect-camera\/?$/, '');
     try {
-      const safeNum = (v, def = 0) => (typeof v === 'number' && Number.isFinite(v)) ? Number(v.toFixed(1)) : def;
-      const cleanPatches = (arr) => arr.slice(-15).map(s => {
+      const safeNum = (v, def = 0) => (typeof v === 'number' && Number.isFinite(v)) ? Number(v.toFixed(3)) : def;
+      const toFeatures = (patches) => patches.slice(-300).map(p => {
+        const feat = p.length === 13 ? p : extractCompactFeature(p, 0, 0);
         const out = [];
-        for (let i = 0; i < s.length; i++) out.push(safeNum(s[i], 0));
+        for (let i = 0; i < feat.length; i++) out.push(safeNum(feat[i], 0));
         return out;
       });
 
-      const cPos = cleanPatches(posRawPatches);
-      const cNeg = cleanPatches(negRawPatches);
-      const cLux = luxRgbMemory.slice(-50).map(item => ({
+      const cPos = toFeatures(posRawPatches);
+      const cNeg = toFeatures(negRawPatches);
+      const cLux = luxRgbMemory.slice(-300).map(item => ({
         lux: safeNum(item && item.lux, 50),
         r: safeNum(item && item.r, 1.0),
         g: safeNum(item && item.g, 1.0),
@@ -216,39 +220,42 @@ const LensAI = (() => {
         flashMode: String((item && item.flashMode) || 'ramp')
       }));
 
+      const payloadObj = { pos: cPos, neg: cNeg, luxRgb: cLux, updatedAt: Date.now() };
+      const bodyStr = JSON.stringify(payloadObj);
       const headers = { 'Content-Type': 'application/json' };
-      const [r1, r2, r3] = await Promise.all([
-        fetch(cleanUrl + '/cnn_dataset/pos.json', { method: 'PUT', headers, body: JSON.stringify(cPos) }),
-        fetch(cleanUrl + '/cnn_dataset/neg.json', { method: 'PUT', headers, body: JSON.stringify(cNeg) }),
-        fetch(cleanUrl + '/cnn_dataset/luxRgb.json', { method: 'PUT', headers, body: JSON.stringify(cLux) })
+
+      const [fbRes] = await Promise.all([
+        fetch(cleanUrl + '/cnn_dataset.json', { method: 'PUT', headers, body: bodyStr }),
+        fetch(baseApi + '/api/v1/dataset', { method: 'POST', headers, body: bodyStr }).catch(() => null)
       ]);
 
-      if (!r1.ok || !r2.ok || !r3.ok) {
-        const badRes = !r1.ok ? r1 : (!r2.ok ? r2 : r3);
-        const errText = await badRes.text();
-        alert('Firebase 분할 전송 오류 (HTTP ' + badRes.status + '): ' + errText);
-        return false;
-      }
-      return true;
+      return fbRes && fbRes.ok;
     } catch (e) {
-      alert('Firebase 전송 예외: ' + e.message);
       return false;
     }
   }
 
-
-
-
   async function loadFromCloudAndInit() {
     loadLocal();
     const cleanUrl = FIREBASE_DB_URL.replace(/\/$/, '');
+    const baseApi = (backendUrl || DEFAULT_BACKEND_URL).replace(/\/api\/v1\/detect-camera\/?$/, '');
     try {
-      const res = await fetch(cleanUrl + '/cnn_dataset.json');
-      if (res.ok) {
-        const p = await res.json();
-        if (p && Array.isArray(p.pos)) posRawPatches = p.pos.map(a => new Float32Array(a));
-        if (p && Array.isArray(p.neg)) negRawPatches = p.neg.map(a => new Float32Array(a));
-        if (p && Array.isArray(p.luxRgb)) luxRgbMemory = p.luxRgb;
+      let p = null;
+      const srvRes = await fetch(baseApi + '/api/v1/dataset').catch(() => null);
+      if (srvRes && srvRes.ok) {
+        const json = await srvRes.json();
+        if (json && json.data && ((json.data.pos && json.data.pos.length) || (json.data.neg && json.data.neg.length))) {
+          p = json.data;
+        }
+      }
+      if (!p) {
+        const fbRes = await fetch(cleanUrl + '/cnn_dataset.json');
+        if (fbRes.ok) p = await fbRes.json();
+      }
+      if (p) {
+        if (Array.isArray(p.pos)) posRawPatches = p.pos.map(a => new Float32Array(a));
+        if (Array.isArray(p.neg)) negRawPatches = p.neg.map(a => new Float32Array(a));
+        if (Array.isArray(p.luxRgb)) luxRgbMemory = p.luxRgb;
         rebuildPrototypes();
         saveLocal();
       }
@@ -1108,7 +1115,8 @@ function drawOverlay(w, h, guide, targets) {
     ctx.beginPath(); ctx.arc(t.x, t.y, 20, 0, Math.PI * 2); ctx.stroke();
     ctx.beginPath(); ctx.moveTo(t.x - 28, t.y); ctx.lineTo(t.x + 28, t.y);
     ctx.moveTo(t.x, t.y - 28); ctx.lineTo(t.x, t.y + 28); ctx.stroke();
-    const label = 'AI ' + t.conf + '%'; ctx.font = 'bold 15px -apple-system, sans-serif';
+    const label = (t.label || 'AI') + ' ' + t.conf + '%';
+    ctx.font = 'bold 15px -apple-system, sans-serif';
     const tw = ctx.measureText(label).width;
     const lx = Math.min(Math.max(t.x - tw / 2 - 6, 8), w - tw - 20);
     const ly = t.y > 55 ? t.y - 28 : t.y + 36;
@@ -1116,6 +1124,7 @@ function drawOverlay(w, h, guide, targets) {
     ctx.fillStyle = style.textColor; ctx.fillText(label, lx + 6, ly - 1);
   }
 }
+
 function drawRecordedMenuUI(vw, vh) {
   const isCollapsed = uiPanel.classList.contains('collapsed');
   const padX = Math.round(vw * 0.04), panelW = vw - padX * 2;
@@ -1195,6 +1204,8 @@ function drawRecordedMenuUI(vw, vh) {
   recCtx.restore();
 }
 
+
+
 function getLocalPrevMax(prevBuf, sw, x, y, r) {
   const up = (y - r) * sw, dn = (y + r) * sw, row = y * sw;
   return Math.max(
@@ -1223,17 +1234,37 @@ function computeSpatialPrismShift(data, sw, x, y) {
   return Math.hypot(cr - rr, cg - rg, cb - rb);
 }
 
+let isOnnxBusy = false, lastOnnxTargets = [], lastOnnxTime = 0;
+const onnxCapCanvas = document.createElement('canvas');
+onnxCapCanvas.width = 640; onnxCapCanvas.height = 640;
+const onnxCapCtx = onnxCapCanvas.getContext('2d');
+
 async function syncDetectionWithBackend(payload) {
-  if (!backendUrl) return;
+  if (!backendUrl || isOnnxBusy) return;
+  isOnnxBusy = true;
   try {
-    await fetch(backendUrl, {
+    const res = await fetch(backendUrl, {
       method: 'POST',
       headers: { 'Content-Type': 'application/json' },
       body: JSON.stringify(payload)
     });
+    if (res.ok) {
+      const data = await res.json();
+      if (Array.isArray(data.detections) && data.detections.length > 0) {
+        const vw = video.videoWidth || 1280, vh = video.videoHeight || 720;
+        lastOnnxTargets = data.detections.map(d => ({
+          x: Math.round(d.x * vw),
+          y: Math.round(d.y * vh),
+          conf: d.conf,
+          label: 'ONNX'
+        }));
+        lastOnnxTime = performance.now();
+        statusEl.textContent = '🎯 ONNX 검출: ' + data.onnx_confidence + '%';
+      }
+    }
   } catch (e) {}
+  isOnnxBusy = false;
 }
-
 function processFrame(now) {
   if (!isRunning) return;
   animFrameId = requestAnimationFrame(processFrame);
@@ -1413,28 +1444,27 @@ function processFrame(now) {
           const thumbUrl = captureTargetThumbnail(topItem.x, topItem.y, topItem.meta);
           LensAI.submitToPendingQueue(topItem.patch, true, 'user', thumbUrl, topItem.meta);
         }
-
-        if (backendUrl && (now - lastBackendSyncTime > 2000)) {
-          lastBackendSyncTime = now;
-          const topItem = confirmedTargets.at(0);
-          const cropB64 = captureTargetThumbnail(topItem.x, topItem.y, topItem.meta);
-          syncDetectionWithBackend({
-            version: APP_VERSION,
-            confidence: topItem.conf,
-            position: { x: topItem.x, y: topItem.y },
-            meta: topItem.meta,
-            image_b64: cropB64,
-            timestamp: Date.now()
-          });
-        }
       }
     }
   }
 
+  if (backendUrl && (now - lastBackendSyncTime > 1500) && !isOnnxBusy) {
+    lastBackendSyncTime = now;
+    onnxCapCtx.drawImage(video, 0, 0, 640, 640);
+    syncDetectionWithBackend({
+      version: APP_VERSION,
+      confidence: 50,
+      position: { x: 0, y: 0 },
+      meta: { irSensor: mockIrActive, rfSensor: mockRfActive },
+      image_b64: onnxCapCanvas.toDataURL('image/jpeg', 0.65)
+    });
+  }
+
   for (let k = 0; k < pixelCount; k++) temporalAvg[k] = (temporalAvg[k] * 6 + currGray[k] * 2) >> 3;
   const holdMs = isConstantTorchMode ? 240 : Math.max(340, Number(intervalInput.value) * 2 + 120);
-  const activeTargets = (lastTargets.length > 0 && now - lastDetectTime < holdMs) ? lastTargets : [];
-  drawOverlay(vw, vh, fullGuide, activeTargets);
+  const activeAi = (lastTargets.length > 0 && now - lastDetectTime < holdMs) ? lastTargets : [];
+  const activeOnnx = (lastOnnxTargets.length > 0 && now - lastOnnxTime < 2000) ? lastOnnxTargets : [];
+  drawOverlay(vw, vh, fullGuide, [...activeAi, ...activeOnnx]);
 
   if (isRecording) {
     if (recCanvas.width !== vw || recCanvas.height !== vh) { recCanvas.width = vw; recCanvas.height = vh; }
@@ -1444,6 +1474,3 @@ function processFrame(now) {
     drawRecordedMenuUI(vw, vh);
   }
 }
-
-
-
