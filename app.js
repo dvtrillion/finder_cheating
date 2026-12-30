@@ -198,9 +198,18 @@ const LensAI = (() => {
   async function publishSamplesToCloud() {
     const cleanUrl = FIREBASE_DB_URL.replace(/\/$/, '');
     try {
-      const cPos = posRawPatches.slice(-20).map(s => Array.from(s).map(v => Number(v.toFixed(2))));
-      const cNeg = negRawPatches.slice(-20).map(s => Array.from(s).map(v => Number(v.toFixed(2))));
-      const cLux = luxRgbMemory.slice(-50);
+      const safeNum = (v, def = 0) => (typeof v === 'number' && Number.isFinite(v)) ? Number(v.toFixed(2)) : def;
+      const cPos = posRawPatches.slice(-20).map(s => Array.from(s).map(v => safeNum(v, 0)));
+      const cNeg = negRawPatches.slice(-20).map(s => Array.from(s).map(v => safeNum(v, 0)));
+      const cLux = luxRgbMemory.slice(-50).map(item => ({
+        lux: safeNum(item.lux, 50),
+        r: safeNum(item.r, 1.0),
+        g: safeNum(item.g, 1.0),
+        b: safeNum(item.b, 1.0),
+        contrast: safeNum(item.contrast, 1.0),
+        flashMode: String(item.flashMode || 'ramp')
+      }));
+
       const res = await fetch(cleanUrl + '/cnn_dataset.json', {
         method: 'PUT',
         headers: { 'Content-Type': 'application/json' },
@@ -217,6 +226,7 @@ const LensAI = (() => {
       return false;
     }
   }
+
 
   async function loadFromCloudAndInit() {
     loadLocal();
@@ -355,7 +365,7 @@ function getLuxCategory(lux) {
 }
 
 function updateLuxHUD(lux) {
-  currentLux = Math.round(lux);
+  currentLux = Number.isFinite(lux) ? Math.round(lux) : 50;
   luxBadge.textContent = '조도: ' + currentLux + ' (' + getLuxCategory(currentLux) + ')';
 }
 
