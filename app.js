@@ -1250,11 +1250,11 @@ async function syncDetectionWithBackend(payload) {
     });
     if (res.ok) {
       const data = await res.json();
-      if (Array.isArray(data.detections) && data.detections.length > 0) {
-        const vw = video.videoWidth || 1280, vh = video.videoHeight || 720;
+      if (Array.isArray(data.detections) && data.detections.length > 0 && payload.guideBox) {
+        const g = payload.guideBox;
         lastOnnxTargets = data.detections.map(d => ({
-          x: Math.round(d.x * vw),
-          y: Math.round(d.y * vh),
+          x: Math.round(g.bx + d.x * g.boxW),
+          y: Math.round(g.by + d.y * g.boxH),
           conf: d.conf,
           label: 'ONNX'
         }));
@@ -1265,6 +1265,7 @@ async function syncDetectionWithBackend(payload) {
   } catch (e) {}
   isOnnxBusy = false;
 }
+
 function processFrame(now) {
   if (!isRunning) return;
   animFrameId = requestAnimationFrame(processFrame);
@@ -1448,17 +1449,23 @@ function processFrame(now) {
     }
   }
 
-  if (backendUrl && (now - lastBackendSyncTime > 1500) && !isOnnxBusy) {
+  if (backendUrl && (now - lastBackendSyncTime > 700) && !isOnnxBusy) {
     lastBackendSyncTime = now;
-    onnxCapCtx.drawImage(video, 0, 0, 640, 640);
+    onnxCapCtx.drawImage(
+      video,
+      fullGuide.bx, fullGuide.by, fullGuide.boxW, fullGuide.boxH,
+      0, 0, 640, 640
+    );
     syncDetectionWithBackend({
       version: APP_VERSION,
       confidence: 50,
       position: { x: 0, y: 0 },
+      guideBox: fullGuide,
       meta: { irSensor: mockIrActive, rfSensor: mockRfActive },
-      image_b64: onnxCapCanvas.toDataURL('image/jpeg', 0.65)
+      image_b64: onnxCapCanvas.toDataURL('image/jpeg', 0.58)
     });
   }
+
 
   for (let k = 0; k < pixelCount; k++) temporalAvg[k] = (temporalAvg[k] * 6 + currGray[k] * 2) >> 3;
   const holdMs = isConstantTorchMode ? 240 : Math.max(340, Number(intervalInput.value) * 2 + 120);
