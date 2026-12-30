@@ -199,7 +199,7 @@ const LensAI = (() => {
     const cleanUrl = FIREBASE_DB_URL.replace(/\/$/, '');
     try {
       const safeNum = (v, def = 0) => (typeof v === 'number' && Number.isFinite(v)) ? Number(v.toFixed(1)) : def;
-      const cleanPatches = (arr) => arr.slice(-10).map(s => {
+      const cleanPatches = (arr) => arr.slice(-15).map(s => {
         const out = [];
         for (let i = 0; i < s.length; i++) out.push(safeNum(s[i], 0));
         return out;
@@ -207,7 +207,7 @@ const LensAI = (() => {
 
       const cPos = cleanPatches(posRawPatches);
       const cNeg = cleanPatches(negRawPatches);
-      const cLux = luxRgbMemory.slice(-40).map(item => ({
+      const cLux = luxRgbMemory.slice(-50).map(item => ({
         lux: safeNum(item && item.lux, 50),
         r: safeNum(item && item.r, 1.0),
         g: safeNum(item && item.g, 1.0),
@@ -216,14 +216,17 @@ const LensAI = (() => {
         flashMode: String((item && item.flashMode) || 'ramp')
       }));
 
-      const res = await fetch(cleanUrl + '/cnn_dataset.json', {
-        method: 'PUT',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ pos: cPos, neg: cNeg, luxRgb: cLux, updatedAt: Date.now() })
-      });
-      if (!res.ok) {
-        const errText = await res.text();
-        alert('Firebase 오류 (HTTP ' + res.status + '): ' + errText);
+      const headers = { 'Content-Type': 'application/json' };
+      const [r1, r2, r3] = await Promise.all([
+        fetch(cleanUrl + '/cnn_dataset/pos.json', { method: 'PUT', headers, body: JSON.stringify(cPos) }),
+        fetch(cleanUrl + '/cnn_dataset/neg.json', { method: 'PUT', headers, body: JSON.stringify(cNeg) }),
+        fetch(cleanUrl + '/cnn_dataset/luxRgb.json', { method: 'PUT', headers, body: JSON.stringify(cLux) })
+      ]);
+
+      if (!r1.ok || !r2.ok || !r3.ok) {
+        const badRes = !r1.ok ? r1 : (!r2.ok ? r2 : r3);
+        const errText = await badRes.text();
+        alert('Firebase 분할 전송 오류 (HTTP ' + badRes.status + '): ' + errText);
         return false;
       }
       return true;
@@ -232,6 +235,7 @@ const LensAI = (() => {
       return false;
     }
   }
+
 
 
 
