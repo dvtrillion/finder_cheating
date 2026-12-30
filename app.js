@@ -1387,11 +1387,13 @@ function processFrame(now) {
         if (backendUrl && (now - lastBackendSyncTime > 2000)) {
           lastBackendSyncTime = now;
           const topItem = confirmedTargets.at(0);
+          const cropB64 = captureTargetThumbnail(topItem.x, topItem.y, topItem.meta);
           syncDetectionWithBackend({
             version: APP_VERSION,
             confidence: topItem.conf,
             position: { x: topItem.x, y: topItem.y },
             meta: topItem.meta,
+            image_b64: cropB64,
             timestamp: Date.now()
           });
         }
