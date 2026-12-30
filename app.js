@@ -198,16 +198,22 @@ const LensAI = (() => {
   async function publishSamplesToCloud() {
     const cleanUrl = FIREBASE_DB_URL.replace(/\/$/, '');
     try {
-      const safeNum = (v, def = 0) => (typeof v === 'number' && Number.isFinite(v)) ? Number(v.toFixed(2)) : def;
-      const cPos = posRawPatches.slice(-20).map(s => Array.from(s).map(v => safeNum(v, 0)));
-      const cNeg = negRawPatches.slice(-20).map(s => Array.from(s).map(v => safeNum(v, 0)));
-      const cLux = luxRgbMemory.slice(-50).map(item => ({
-        lux: safeNum(item.lux, 50),
-        r: safeNum(item.r, 1.0),
-        g: safeNum(item.g, 1.0),
-        b: safeNum(item.b, 1.0),
-        contrast: safeNum(item.contrast, 1.0),
-        flashMode: String(item.flashMode || 'ramp')
+      const safeNum = (v, def = 0) => (typeof v === 'number' && Number.isFinite(v)) ? Number(v.toFixed(1)) : def;
+      const cleanPatches = (arr) => arr.slice(-10).map(s => {
+        const out = [];
+        for (let i = 0; i < s.length; i++) out.push(safeNum(s[i], 0));
+        return out;
+      });
+
+      const cPos = cleanPatches(posRawPatches);
+      const cNeg = cleanPatches(negRawPatches);
+      const cLux = luxRgbMemory.slice(-40).map(item => ({
+        lux: safeNum(item && item.lux, 50),
+        r: safeNum(item && item.r, 1.0),
+        g: safeNum(item && item.g, 1.0),
+        b: safeNum(item && item.b, 1.0),
+        contrast: safeNum(item && item.contrast, 1.0),
+        flashMode: String((item && item.flashMode) || 'ramp')
       }));
 
       const res = await fetch(cleanUrl + '/cnn_dataset.json', {
@@ -217,15 +223,16 @@ const LensAI = (() => {
       });
       if (!res.ok) {
         const errText = await res.text();
-        alert('Firebase 거부 사유 (HTTP ' + res.status + '): ' + errText);
+        alert('Firebase 오류 (HTTP ' + res.status + '): ' + errText);
         return false;
       }
       return true;
     } catch (e) {
-      alert('Firebase 네트워크 오류: ' + e.message);
+      alert('Firebase 전송 예외: ' + e.message);
       return false;
     }
   }
+
 
 
   async function loadFromCloudAndInit() {
