@@ -198,15 +198,24 @@ const LensAI = (() => {
   async function publishSamplesToCloud() {
     const cleanUrl = FIREBASE_DB_URL.replace(/\/$/, '');
     try {
-      const cPos = posRawPatches.slice(-30).map(s => Array.from(s).map(v => Number(v.toFixed(2))));
-      const cNeg = negRawPatches.slice(-30).map(s => Array.from(s).map(v => Number(v.toFixed(2))));
-      const cLux = luxRgbMemory.slice(-60);
+      const cPos = posRawPatches.slice(-20).map(s => Array.from(s).map(v => Number(v.toFixed(2))));
+      const cNeg = negRawPatches.slice(-20).map(s => Array.from(s).map(v => Number(v.toFixed(2))));
+      const cLux = luxRgbMemory.slice(-50);
       const res = await fetch(cleanUrl + '/cnn_dataset.json', {
-        method: 'PUT', headers: { 'Content-Type': 'application/json' },
+        method: 'PUT',
+        headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({ pos: cPos, neg: cNeg, luxRgb: cLux, updatedAt: Date.now() })
       });
-      return res.ok;
-    } catch (e) { return false; }
+      if (!res.ok) {
+        const errText = await res.text();
+        alert('Firebase 거부 사유 (HTTP ' + res.status + '): ' + errText);
+        return false;
+      }
+      return true;
+    } catch (e) {
+      alert('Firebase 네트워크 오류: ' + e.message);
+      return false;
+    }
   }
 
   async function loadFromCloudAndInit() {
